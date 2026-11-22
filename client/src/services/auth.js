@@ -1,70 +1,91 @@
-import {
-  createUserWithEmailAndPassword,
-  getRedirectResult,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signInWithRedirect,
-  signOut,
-  updateProfile
-} from 'firebase/auth';
-import { auth, isFirebaseConfigured } from './firebase.js';
-import { mergeUserData, saveUserProfile } from './users.js';
+import { getMissingSupabaseConfig, requireSupabase, supabase } from '../lib/supabase.js';
+import { getUserById, mergeUserData, saveUserProfile } from './users.js';
 
-function requireAuth() {
-  if (!isFirebaseConfigured() || !auth) {
-    throw new Error('Firebase Authentication is not configured.');
-  }
-  return auth;
-}
-
-const POPUP_FALLBACK_CODES = new Set([
-  'auth/popup-blocked',
-  'auth/popup-closed-by-user',
-  'auth/cancelled-popup-request'
-]);
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const AUTH_ERROR_MESSAGES = {
-  'invalid-credential': 'That email or password is incorrect.',
-  'user-not-found': 'That email or password is incorrect.',
-  'wrong-password': 'That email or password is incorrect.',
-  'email-already-in-use': 'An account already exists for this email. Sign in instead.',
-  'weak-password': 'Choose a password with at least 8 characters.',
-  'too-many-requests': 'Too many attempts. Wait a little while, then try again.',
-  'network-request-failed': 'A network error interrupted sign-in. Check your connection and try again.',
-  'invalid-name': 'Enter a name of 1 to 120 characters.',
-  'password-confirmation-mismatch': 'Passwords do not match.',
-  'popup-blocked': 'The Google sign-in pop-up was blocked. Continuing with full-page sign-in.',
-  'popup-closed-by-user': 'The Google sign-in window closed before completing. Continuing with full-page sign-in.',
-  'cancelled-popup-request': 'A Google sign-in request was cancelled. Continuing with full-page sign-in.',
-  'operation-not-allowed': 'This sign-in method is disabled. Enable Google or Email/Password in Firebase Console under Authentication > Sign-in method.',
-  'unauthorized-domain': 'This domain is not authorized. Add localhost or this domain in Firebase Console under Authentication > Settings > Authorized domains.',
-  'invalid-email': 'Enter a valid email address.',
-  'requires-recent-login': 'Please sign in again before trying that action.'
+  invalid_credentials: 'That email or password is incorrect.',
+  invalid_login_credentials: 'That email or password is incorrect.',
+  email_not_confirmed: 'Confirm your email address before signing in.',
+  user_already_exists: 'An account already exists for this email. Sign in instead.',
+  email_exists: 'An account already exists for this email. Sign in instead.',
+  weak_password: 'Choose a password with at least 8 characters.',
+  over_email_send_rate_limit: 'Too many email requests. Wait a little while, then try again.',
+  over_request_rate_limit: 'Too many attempts. Wait a little while, then try again.',
+  email_address_invalid: 'Enter a valid email address.',
+  validation_failed: 'Check the email and password details and try again.',
+  request_timeout: 'A network error interrupted sign-in. Check your connection and try again.',
+  fetch_error: 'A network error interrupted sign-in. Check your connection and try again.',
+  provider_disabled: 'This sign-in method is disabled in the Supabase project settings.',
+  unsupported_provider: 'This sign-in method is disabled in the Supabase project settings.',
+  email_provider_disabled: 'Email sign-in is disabled in the Supabase project settings.',
+  redirect_to_url_not_allowed: 'This sign-in redirect is not allowed. Add this site URL in Supabase Auth settings.',
+  invalid_name: 'Enter a name of 1 to 120 characters.',
+  invalid_email: 'Enter a valid email address.',
+  password_confirmation_mismatch: 'Passwords do not match.',
+  password_too_short: 'Choose a password with at least 8 characters.'
 };
 
+function requireAuth() {
+  return requireSupabase().auth;
+}
+
 function getErrorCode(error) {
-  return typeof error?.code === 'string' ? error.code : 'auth/unknown';
+  return typeof error?.code === 'string'
+    ? error.code
+    : typeof error?.name === 'string' ? error.name : 'auth/unknown';
+}
+
+function createAuthValidationError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function toApplicationUser(user) {
+  if (!user) return null;
+  const metadata = user.user_metadata || {};
+  return {
+    ...user,
+    uid: user.id,
+    displayName: metadata.full_name || metadata.name || metadata.display_name || '',
+    photoURL: metadata.avatar_url || metadata.picture || null
+  };
 }
 
 export function getAuthErrorMessage(error) {
   const code = getErrorCode(error);
-  const normalizedCode = code.replace(/^auth\//, '');
-  return AUTH_ERROR_MESSAGES[normalizedCode]
-    || `Authentication failed (${code}): ${error?.message || 'Please try again.'}`;
+  const normalizedCode = code.replace(/^auth\//, '').toLowerCase();
+  const message = AUTH_ERROR_MESSAGES[normalizedCode];
+  if (message) return message;
+  if (normalizedCode.includes('redirect') && normalizedCode.includes('url')) {
+    return AUTH_ERROR_MESSAGES.redirect_to_url_not_allowed;
+  }
+  if (/network|fetch|timeout/i.test(`${code} ${error?.message || ''}`)) {
+    return AUTH_ERROR_MESSAGES.fetch_error;
+  }
+  return `Authentication failed: ${error?.message || 'Please try again.'}`;
 }
 
 export function logAuthError(error) {
-  console.error('[Auth] Firebase operation failed:', getErrorCode(error), error);
+  console.error('[Auth] Supabase operation failed:', getErrorCode(error), error);
 }
 
 export function subscribeToAuth(callback, onError) {
-  return onAuthStateChanged(requireAuth(), callback, onError);
+  const { data: { subscription } } = requireAuth().onAuthStateChange((event, session) => {
+    try {
+      callback(toApplicationUser(session?.user || null), event);
+    } catch (error) {
+      if (onError) onError(error);
+      else logAuthError(error);
+    }
+  });
+  return () => subscription.unsubscribe();
 }
 
-export function getGoogleRedirectResult() {
-  return getRedirectResult(requireAuth());
+export async function getGoogleRedirectResult() {
+  const { data, error } = await requireAuth().getSession();
+  if (error) throw error;
+  return data.session ? { user: toApplicationUser(data.session.user) } : null;
 }
 
 export function consumeGoogleRedirectReturnTo() {
@@ -80,94 +101,137 @@ export function consumeGoogleRedirectReturnTo() {
   }
 }
 
-export async function signInWithGoogle(onPopupFallback) {
-  const firebaseAuth = requireAuth();
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
+export function consumeAuthRedirectError() {
+  const url = new URL(window.location.href);
+  const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
+  const code = url.searchParams.get('error_code') || url.searchParams.get('error');
+  const description = url.searchParams.get('error_description')
+    || hashParams.get('error_description')
+    || hashParams.get('error');
+  if (!code && !description) return null;
+
+  const error = new Error(description ? description.replace(/\+/g, ' ') : 'Authentication redirect failed.');
+  error.code = code || 'auth/redirect-failed';
+  const recoveryRoute = url.hash.includes('reset-password') ? '#reset-password' : '';
+  window.history.replaceState({}, document.title, `${url.pathname}${recoveryRoute}`);
+  return error;
+}
+
+export async function signInWithGoogle(onRedirect) {
+  requireAuth();
   try {
-    return await signInWithPopup(firebaseAuth, provider);
-  } catch (error) {
-    if (!POPUP_FALLBACK_CODES.has(getErrorCode(error))) throw error;
-    onPopupFallback?.(getAuthErrorMessage(error));
-    try {
-      sessionStorage.setItem('skillbridge-auth-return-to', `${location.pathname}${location.search}${location.hash}`);
-    } catch (storageError) {
-      console.warn('[Auth] Could not store the post-redirect page.', storageError);
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (returnTo.startsWith('/') && !returnTo.startsWith('//')) {
+      sessionStorage.setItem('skillbridge-auth-return-to', returnTo);
     }
-    await signInWithRedirect(firebaseAuth, provider);
-    return { redirecting: true };
+  } catch (error) {
+    console.warn('[Auth] Could not store the post-redirect page.', error);
   }
+
+  onRedirect?.('Redirecting to Google sign-in…');
+  const { error } = await requireAuth().signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: `${window.location.origin}/` }
+  });
+  if (error) throw error;
+  return { redirecting: true };
 }
 
 export async function signInWithEmail(email, password) {
-  return signInWithEmailAndPassword(requireAuth(), email, password);
+  const normalizedEmail = typeof email === 'string' ? email.trim() : '';
+  if (!EMAIL_PATTERN.test(normalizedEmail)) {
+    throw createAuthValidationError('auth/invalid-email', AUTH_ERROR_MESSAGES.invalid_email);
+  }
+  if (typeof password !== 'string' || password.length < 1) {
+    throw createAuthValidationError('auth/invalid-credentials', AUTH_ERROR_MESSAGES.invalid_credentials);
+  }
+  const { data, error } = await requireAuth().signInWithPassword({
+    email: normalizedEmail,
+    password
+  });
+  if (error) throw error;
+  return toApplicationUser(data.user);
 }
 
 export async function registerWithEmail(name, email, password, confirmation) {
   const normalizedName = typeof name === 'string' ? name.trim() : '';
   const normalizedEmail = typeof email === 'string' ? email.trim() : '';
   if (!normalizedName || normalizedName.length > 120) {
-    throw createAuthValidationError(
-      'auth/invalid-name',
-      AUTH_ERROR_MESSAGES['invalid-name']
-    );
+    throw createAuthValidationError('auth/invalid-name', AUTH_ERROR_MESSAGES.invalid_name);
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizedEmail)) {
-    throw createAuthValidationError('auth/invalid-email', AUTH_ERROR_MESSAGES['invalid-email']);
+  if (!EMAIL_PATTERN.test(normalizedEmail)) {
+    throw createAuthValidationError('auth/invalid-email', AUTH_ERROR_MESSAGES.invalid_email);
   }
   if (typeof password !== 'string' || password.length < 8) {
-    throw createAuthValidationError('auth/weak-password', AUTH_ERROR_MESSAGES['weak-password']);
+    throw createAuthValidationError('auth/weak-password', AUTH_ERROR_MESSAGES.weak_password);
   }
   if (password !== confirmation) {
     throw createAuthValidationError(
       'auth/password-confirmation-mismatch',
-      AUTH_ERROR_MESSAGES['password-confirmation-mismatch']
+      AUTH_ERROR_MESSAGES.password_confirmation_mismatch
     );
   }
 
-  const credential = await createUserWithEmailAndPassword(
-    requireAuth(),
-    normalizedEmail,
-    password
-  );
-  try {
-    if (normalizedName) {
-      await updateProfile(credential.user, { displayName: normalizedName });
+  const { data, error } = await requireAuth().signUp({
+    email: normalizedEmail,
+    password,
+    options: { data: { full_name: normalizedName, name: normalizedName } }
+  });
+  if (error) throw error;
+
+  if (data.session && data.user) {
+    try {
+      await saveUserProfile(data.user.id, {
+        name: normalizedName,
+        email: data.user.email || normalizedEmail
+      });
+    } catch (profileError) {
+      const error = new Error(
+        `Your account was created, but its profile could not be saved: ${profileError.message || 'Please try again.'}`
+      );
+      error.code = profileError.code || 'auth/profile-save-failed';
+      throw error;
     }
-    await saveUserProfile(credential.user.uid, {
-      name: normalizedName,
-      email: credential.user.email || normalizedEmail
-    });
-  } catch (error) {
-    const profileError = new Error(
-      `Your account was created, but its profile could not be saved: ${error.message || 'Please try again.'}`
-    );
-    profileError.code = error.code || 'auth/profile-save-failed';
-    throw profileError;
   }
-  return credential.user;
+  return {
+    ...toApplicationUser(data.user),
+    requiresEmailConfirmation: !data.session
+  };
 }
 
 export async function sendPasswordReset(email) {
-  try {
-    await sendPasswordResetEmail(requireAuth(), email);
-  } catch (error) {
-    if (getErrorCode(error) !== 'auth/user-not-found') throw error;
-    logAuthError(error);
+  const normalizedEmail = typeof email === 'string' ? email.trim() : '';
+  if (!EMAIL_PATTERN.test(normalizedEmail)) {
+    throw createAuthValidationError('auth/invalid-email', AUTH_ERROR_MESSAGES.invalid_email);
   }
+  const { error } = await requireAuth().resetPasswordForEmail(normalizedEmail, {
+    redirectTo: new URL('/reset-password', window.location.origin).href
+  });
+  if (error) throw error;
 }
 
-function createAuthValidationError(code, message) {
-  const error = new Error(message);
-  error.code = code;
-  return error;
+export async function updatePassword(password, confirmation) {
+  if (typeof password !== 'string' || password.length < 8) {
+    throw createAuthValidationError('auth/weak-password', AUTH_ERROR_MESSAGES.weak_password);
+  }
+  if (password !== confirmation) {
+    throw createAuthValidationError(
+      'auth/password-confirmation-mismatch',
+      AUTH_ERROR_MESSAGES.password_confirmation_mismatch
+    );
+  }
+  const { data, error } = await requireAuth().updateUser({ password });
+  if (error) throw error;
+  return toApplicationUser(data.user);
 }
 
 export async function signOutUser() {
-  return signOut(requireAuth());
+  const { error } = await requireAuth().signOut();
+  if (error) throw error;
 }
 
 export async function mergeGuestData(uid, storage = localStorage) {
+  if (!uid) throw new TypeError('An authenticated user ID is required to migrate guest data.');
   const guestData = {
     profile: readStorageObject(storage, 'skillbridge_profile'),
     applications: readStorageArray(storage, 'skillbridge_applications'),
@@ -176,15 +240,11 @@ export async function mergeGuestData(uid, storage = localStorage) {
     completedCourses: readStorageArray(storage, 'skillbridge_completed_courses'),
     selectedSkills: readStorageArray(storage, 'skillbridge_selected_skills')
   };
-  const migrationKey = `skillbridge_migrated_${uid}`;
-  if (storage.getItem(migrationKey)) return getMigratedData(uid);
   await mergeUserData(uid, guestData);
-  storage.setItem(migrationKey, 'true');
-  return guestData;
+  return getMigratedData(uid);
 }
 
 async function getMigratedData(uid) {
-  const { getUserById } = await import('./users.js');
   return getUserById(uid);
 }
 
@@ -205,3 +265,6 @@ function readStorageObject(storage, key) {
   }
   return value;
 }
+
+export const auth = supabase?.auth || null;
+export { getMissingSupabaseConfig };

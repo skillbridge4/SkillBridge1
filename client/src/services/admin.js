@@ -7,12 +7,8 @@ import {
   INDIAN_STATES,
   MODES
 } from '../constants.js';
-import { db, firestoreApi, isFirebaseConfigured } from './firebase.js';
-
-function requireFirestore() {
-  if (!isFirebaseConfigured() || !db) throw new Error('Firebase is not configured.');
-  return firestoreApi;
-}
+import { requireSupabase } from '../lib/supabase.js';
+import { invalidateCatalogCache } from './catalog.js';
 
 function ensureRequired(record, keys) {
   return keys.filter(key => !(key in record)).map(key => `Missing ${key}`);
@@ -76,42 +72,92 @@ export function validateInternship(record) {
 }
 
 export async function hasAdminAccess(uid) {
-  const api = requireFirestore();
   if (!uid) return false;
-  const snapshot = await api.getDoc(api.doc(db, 'admins', uid));
-  return snapshot.exists();
+  const { data, error } = await requireSupabase().from('admins')
+    .select('user_id')
+    .eq('user_id', uid)
+    .maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
 }
 
 export async function saveCompany(uid, record) {
   const errors = validateCompany(record);
   if (errors.length) throw new Error(errors.join('; '));
-  const api = requireFirestore();
   if (!await hasAdminAccess(uid)) throw new Error('Admin access is required.');
-  await api.setDoc(api.doc(db, 'companies', record.id), record, { merge: true });
+  const { error } = await requireSupabase().from('companies').upsert({
+    id: record.id,
+    name: record.name,
+    sector: record.sector,
+    type: record.type,
+    city: record.city,
+    state: record.state,
+    website: record.website,
+    careers_url: record.careersUrl,
+    logo: record.logo,
+    verified: record.verified,
+    source_url: record.sourceUrl || null,
+    last_verified: record.lastVerified,
+    is_demo: record.isDemo === true,
+    data: record
+  }, { onConflict: 'id' });
+  if (error) throw error;
+  invalidateCatalogCache();
 }
 
 export async function deleteCompany(uid, id) {
-  const api = requireFirestore();
   if (!await hasAdminAccess(uid)) throw new Error('Admin access is required.');
-  await api.deleteDoc(api.doc(db, 'companies', id));
+  const { error } = await requireSupabase().from('companies').delete().eq('id', id);
+  if (error) throw error;
+  invalidateCatalogCache();
 }
 
 export async function saveInternship(uid, record) {
   const errors = validateInternship(record);
   if (errors.length) throw new Error(errors.join('; '));
-  const api = requireFirestore();
   if (!await hasAdminAccess(uid)) throw new Error('Admin access is required.');
-  const company = await api.getDoc(api.doc(db, 'companies', record.companyId));
-  if (!company.exists()) throw new Error('companyId does not refer to an existing organization.');
-  const companyData = company.data();
-  if (record.companyName !== companyData.name || record.companyType !== companyData.type) {
+  const { data: company, error: companyError } = await requireSupabase().from('companies')
+    .select('id,name,type')
+    .eq('id', record.companyId)
+    .maybeSingle();
+  if (companyError) throw companyError;
+  if (!company) throw new Error('companyId does not refer to an existing organization.');
+  if (record.companyName !== company.name || record.companyType !== company.type) {
     throw new Error('companyName and companyType must match the linked company record.');
   }
-  await api.setDoc(api.doc(db, 'internships', record.id), record, { merge: true });
+  const { error } = await requireSupabase().from('internships').upsert({
+    id: record.id,
+    title: record.title,
+    company_id: record.companyId,
+    company_name: record.companyName,
+    field: record.field,
+    skills: record.skills,
+    city: record.city,
+    state: record.state,
+    mode: record.mode,
+    duration_months: record.durationMonths,
+    stipend_min: record.stipendMin,
+    stipend_max: record.stipendMax,
+    is_paid: record.isPaid,
+    eligibility: record.eligibility,
+    company_type: record.companyType,
+    apply_url: record.applyUrl,
+    source_url: record.sourceUrl || record.source || null,
+    verified: record.verified,
+    last_verified: record.lastVerified,
+    deadline: record.deadline,
+    description: record.description,
+    search_tokens: record.searchTokens,
+    is_demo: record.isDemo === true,
+    data: record
+  }, { onConflict: 'id' });
+  if (error) throw error;
+  invalidateCatalogCache();
 }
 
 export async function deleteInternship(uid, id) {
-  const api = requireFirestore();
   if (!await hasAdminAccess(uid)) throw new Error('Admin access is required.');
-  await api.deleteDoc(api.doc(db, 'internships', id));
+  const { error } = await requireSupabase().from('internships').delete().eq('id', id);
+  if (error) throw error;
+  invalidateCatalogCache();
 }

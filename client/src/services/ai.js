@@ -1,4 +1,4 @@
-import { auth, db, firestoreApi, isFirebaseConfigured } from './firebase.js';
+import { getSupabaseAccessToken, isSupabaseConfigured, requireSupabase } from '../lib/supabase.js';
 
 const API_BASE = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const LOCAL_KEYS = {
@@ -19,8 +19,9 @@ export async function getAiStatus() {
 
 export async function requestAi(path, { body, file, signal } = {}) {
   const headers = {};
-  if (isFirebaseConfigured() && auth?.currentUser) {
-    headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
+  if (isSupabaseConfigured()) {
+    const token = await getSupabaseAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
   }
   let payload;
   if (file) {
@@ -53,9 +54,14 @@ export async function requestAi(path, { body, file, signal } = {}) {
 export async function loadAiDocument(user, slot) {
   const key = LOCAL_KEYS[slot];
   if (!key) throw new TypeError('Unknown AI data slot.');
-  if (user && isFirebaseConfigured() && db && firestoreApi) {
-    const snapshot = await firestoreApi.getDoc(firestoreApi.doc(db, 'users', user.uid, 'aiGuidance', slot));
-    return snapshot.exists() ? snapshot.data() : null;
+  if (user && isSupabaseConfigured()) {
+    const { data, error } = await requireSupabase().from('ai_guidance')
+      .select('content')
+      .eq('user_id', user.uid)
+      .eq('slot', slot)
+      .maybeSingle();
+    if (error) throw error;
+    return data?.content || null;
   }
   const value = localStorage.getItem(key);
   return value ? JSON.parse(value) : null;
@@ -64,20 +70,25 @@ export async function loadAiDocument(user, slot) {
 export async function saveAiDocument(user, slot, value) {
   const key = LOCAL_KEYS[slot];
   if (!key) throw new TypeError('Unknown AI data slot.');
-  if (user && isFirebaseConfigured() && db && firestoreApi) {
-    await firestoreApi.setDoc(
-      firestoreApi.doc(db, 'users', user.uid, 'aiGuidance', slot),
-      { ...value, updatedAt: firestoreApi.serverTimestamp() }
-    );
+  if (user && isSupabaseConfigured()) {
+    const { error } = await requireSupabase().from('ai_guidance').upsert({
+      user_id: user.uid,
+      slot,
+      content: value,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id,slot' });
+    if (error) throw error;
     return;
   }
   localStorage.setItem(key, JSON.stringify(value));
 }
 
 export async function deleteAiDocuments(user) {
-  if (user && isFirebaseConfigured() && db && firestoreApi) {
-    await Promise.all(Object.values(LOCAL_KEYS).map(slot =>
-      firestoreApi.deleteDoc(firestoreApi.doc(db, 'users', user.uid, 'aiGuidance', slot))));
+  if (user && isSupabaseConfigured()) {
+    const { error } = await requireSupabase().from('ai_guidance')
+      .delete()
+      .eq('user_id', user.uid);
+    if (error) throw error;
     return;
   }
   Object.values(LOCAL_KEYS).forEach(key => localStorage.removeItem(key));

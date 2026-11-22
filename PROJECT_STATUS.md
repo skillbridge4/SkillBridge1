@@ -1,89 +1,247 @@
-# SkillBridge: Phase A audit and root-cause report
-
-**Scope:** Read-only application audit and baseline validation before the Supabase migration. No application source code has been changed for the migration. The `AI_API_KEY` assignment in `server/.env.example` was blanked as a safety cleanup; no secret value is included here.
+# SkillBridge project status
 
 ## Executive summary
 
-This repository is a Vite-served vanilla JavaScript frontend and an Express API. The active authentication, database, seed, and server authorization code still uses Firebase Authentication and Cloud Firestore. Supabase is not an active backend: it is only a dependency, local environment-variable names, and an unused CommonJS module.
+SkillBridge is a Vite-served vanilla JavaScript frontend and an Express API.
+The active client and API service code has been migrated to Supabase Auth and
+Postgres APIs. A Supabase schema/RLS migration and source-data seeder have been
+added, but neither has been applied to a database. The API health check reports
+`supabaseConfigured: false`; Supabase Auth, Google OAuth, database counts,
+seeding, and RLS therefore remain unverified. Firebase rules, service files,
+seed scripts, and dependencies have been retained as migration-era artifacts
+because the replacement has not yet been verified.
 
-The reported zero-count states were **not reproduced** in this checkout. The seeded catalog displays 20 of 60 internships and 128 of 148 companies; demo records are excluded by default. A fresh guest correctly begins at 0 of 8 watched videos, and marking one watched changes progress to 1 of 8. The Firebase-based Google sign-in button is disabled because Firebase client configuration is absent; the Supabase values in the local root `.env` do not configure the Firebase client.
+The application still displays bundled catalog data when Supabase is absent.
+The observed UI showed 20 non-demo internship programs and 128 of 148
+organizations. A fresh guest's 0 of 8 watched videos is expected. No current
+browser console errors or failed network requests were observed in the manual
+smoke check.
 
-## 1. Stack, active services, and configuration
+## 1. Stack, providers, and configuration
 
-- **Frontend:** Vanilla HTML/CSS/JavaScript served and bundled by Vite 6.4.6; there is no React/Vue frontend. Entry page is `index.html`; application behavior is primarily in `js/app.js`.
-- **API:** Node.js + Express 5.1.0 in `server/index.js`, default port **3001**. The API verifies Firebase ID tokens with Firebase Admin and uses Firestore for server-owned paths, quiz, certificate, and related operations.
-- **Auth/database today:** Firebase Authentication (email/password and Google) and Cloud Firestore. The client initializes Firebase in `client/src/services/firebase.js`; Firebase-backed services include auth, catalog, user data, admin, AI, and certificate operations.
-- **Supabase today:** Not active. `@supabase/supabase-js` is installed and `server/supabase.js` exists, but no production source imports it. That file uses `require`/`module.exports` although the root package is ESM (`"type": "module"`), and uses a publishable key rather than a server service-role key.
-- **Data fallback:** `js/app.js` loads bundled records from `data/seed/*.json`; when Firebase is not configured, remote Firebase catalog loading is skipped and the bundled seed data remains available.
-- **Manifests:** Only root `package.json` exists; there are no separate `client/package.json` or `server/package.json` files. There is no lint script.
-- **Ports observed/configured:** Vite **3000**, Express API **3001**, Playwright Vite server **4173**, Firebase Auth Emulator **9099**, Firestore Emulator **8080**, Emulator UI **4000**. Development port overrides are handled in `scripts/dev-config.mjs`.
-- **Environment:** Root `.env` variable names were checked without printing values: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. `server/.env` is absent. The required client `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_BASE_URL`, and server `SUPABASE_SERVICE_ROLE_KEY` were not available. No Supabase CLI or Java executable was found on PATH. The Vite config uses `client` as its env directory; server configuration is loaded by the Node development setup.
+- **Frontend:** Vite 6, vanilla HTML/CSS/JavaScript. `index.html` is the entry
+  document; `js/app.js` contains most application UI and state behavior.
+- **API:** Node.js and Express 5 in `server/index.js`; default API port is
+  **3001**.
+- **Auth and database in active code:** Supabase Auth and Postgres. Shared
+  browser configuration is in `client/src/lib/supabase.js`; the server-side
+  service-role client is in `server/supabase.js`.
+- **Supabase storage:** No Supabase Storage bucket or upload service is
+  configured. The app persists local guest activity in browser storage and
+  uses Postgres tables for signed-in data.
+- **Catalog source/fallback:** `data/seed/*.json` remains the canonical bundled
+  catalog. The UI attempts Supabase catalog reads when configured; it retains
+  bundled records on empty/error results and exposes a retry state on read
+  errors.
+- **Manifests:** One root `package.json`; there are no separate client or server
+  package manifests. `npm ls --depth=0` succeeded. There is no lint script.
+- **Development ports:** Web app **3000**, API **3001**, Playwright web server
+  **4173**. The optional local Supabase config defines API **54321**, database
+  **54322**, and Studio **54323**.
+- **Environment loading:** Vite reads public `VITE_*` settings from root
+  `.env` (`vite.config.js` sets `envDir: '.'`). The API and seeder read
+  `server/.env`. Examples use empty values for keys/secrets. Root and server
+  environment files are ignored by Git and were not tracked. Values were not
+  printed.
 
-### Provider-reference inventory
+### Active Supabase files
 
-**Firebase references (active paths and configuration):**
+- Client: `client/src/lib/supabase.js`, `client/src/services/auth.js`,
+  `catalog.js`, `users.js`, `admin.js`, `ai.js`, and `certificates.js`.
+- Server: `server/supabase.js`, `server/index.js`,
+  `server/supabase-api.js`, and `server/ai/routes.js`.
+- Schema/data: `supabase/migrations/20260702000100_initial_schema.sql`,
+  `supabase/config.toml`, and `scripts/seed-supabase.mjs`.
 
-- `client/src/services/firebase.js`, `auth.js`, `catalog.js`, `users.js`, `admin.js`, `ai.js`, and `certificates.js`
-- `js/app.js`, `server/index.js`, and `scripts/seed.mjs`
-- `firebase.json`, `.firebaserc`, `firestore.rules`, and `firestore.indexes.json`
-- `package.json`, `package-lock.json`, `.env.example`, `client/.env.example`, `README.md`, `tests/firestore-rules.test.mjs`, and `tests/e2e/auth.spec.js`
-- A duplicate Firebase service tree is also present under `data/client/src/services/` (auth, Firebase initialization, catalog, users, admin, AI, and certificates); it is not the active application source tree.
+### Firebase and duplicate-copy inventory
 
-**Supabase references:**
+Firebase is **not the active auth/database path** in the rewritten client and
+server. It remains in the repository in these legacy areas:
 
-- `package.json` / `package-lock.json`, `server/supabase.js`, and local `.env` variable names.
-- No active application import/call site exists for `server/supabase.js`.
+- `client/src/services/firebase.js` (the only Firebase service module still
+  under the active client directory; current service modules no longer import
+  it).
+- `data/client/src/services/` (a duplicate older Firebase service tree).
+- `scripts/seed.mjs`, `scripts/run-emulator-command.mjs`,
+  `tests/firestore-rules.test.mjs`, and Firebase config/rules/index files:
+  `firebase.json`, `.firebaserc`, `firestore.rules`, and
+  `firestore.indexes.json`.
+- Firebase dependencies remain in `package.json`/`package-lock.json` because
+  those retained files still import them. Firebase-specific package scripts
+  were removed from the active command list.
 
-## 2. Reproduced bug report
+No Firebase files have been moved to `_to_delete/firebase`; moving them before
+the replacement is database-tested would be premature. The old duplicate tree
+is present but not imported by the active app.
 
-| Reported symptom | Evidence and root-cause conclusion |
-|---|---|
-| Google login fails | Reproduced as **unavailable/disabled**, not as a failed provider redirect. `client/src/services/auth.js` calls Firebase popup/redirect APIs and checks Firebase configuration. The Firebase client config is missing, while the local Supabase variables are not consumed by that code. Root cause in this checkout: the app still uses Firebase Auth and has no Firebase client config; Supabase is not wired in. A real Google-provider redirect/session was not testable. |
-| “0 of 0 internships/organizations” | **Not reproduced.** The app showed **20 of 60 internships** and **128 of 148 companies**. The source files contain 40 demo internships and 20 demo companies, hidden by the default non-demo view. The catalog pages rendered 20 internship cards and 128 company cards. Because no zero state occurred, this audit cannot assign an exact cause to the prior report; a missing/failed remote catalog is not necessary to render the current bundled data. |
-| “0 of 8 watched” | **Expected for a fresh guest**, not a tracking defect. The page computes progress from the eight IDs in `js/video-utils.js`; guest updates are stored locally. In the smoke check, marking a video watched changed the count from 0 to 1 of 8. A new browser storage/session naturally starts at zero. |
-| Broken internship filter/reset | **Not reproduced in the checked scenario.** Selecting Software Engineering produced 1 of 60; Reset restored the default 20 of 60. The search/filter test suite passed 1,084/1,084 cases. This does not prove every possible multi-filter combination against an external database. |
-| API, CORS, or port failure | **Not reproduced.** Vite and Express started on 3000/3001. A browser-origin fetch from 3000 to `GET /api/health` on 3001 returned HTTP 200 with `{"status":"ok"}`. The smoke run recorded no failed requests or browser console errors. This verifies process health and the tested CORS request, not Firebase/Supabase connectivity. |
-| Static-edition developer text | Found in `js/app.js`: “The static edition does not include a separate skills-video catalog yet.” This is visible developer-facing copy and should be replaced as part of the requested UX cleanup. |
-| Empty/dead code and duplicate trees | No zero-byte files were found in the inspected source/test/data directories. `server/supabase.js` has no caller and is incompatible with the package’s ESM mode. `data/client/src/services/` duplicates the Firebase service tree; prior inspection found matching copied styles/icons as well. The duplicate files’ origin is not provable from repository contents. |
+## 2. Change history and current implementation
 
-## 3. Feature inventory and verification
+`git log` showed `a00592a` (`docs: record Supabase migration audit`) as the
+Phase A audit commit, following `b1e188d` and `45b0446`. The current migration
+phase changes are grouped as follows:
 
-Features found in code include home/activity stats; internship and company directories; search and filters; course catalog; skills matcher; video catalog and local watch progress; learning paths and quizzes; certificate download/verification; guest tracker, bookmarks, and profile; Firebase email/Google/reset/logout auth; admin catalog/certificate operations; AI guidance and resume analysis; and PWA/theme support.
+- **UI:** `index.html` replaces static initial progress values with loading
+  placeholders. `js/app.js` initializes Supabase auth state, provides auth
+  recovery UI, keeps local catalog fallback/retry behavior, and removes stale
+  Firebase-facing profile error text and developer-facing video empty-state
+  copy.
+- **Auth and user data:** the client auth service implements Supabase
+  email/password registration and sign-in, Google redirect, reset/update
+  password, logout, auth-state subscription, friendly error mapping, and
+  guest-to-account migration. User profiles, bookmarks, applications, and
+  watched videos use Supabase tables.
+- **Catalog/admin/AI/certificates:** existing service exports were adapted to
+  Supabase so current UI call sites remain in place. Catalog reads are cached;
+  app-level code keeps bundled data and shows a retry banner after read errors.
+- **API:** the Express API verifies Bearer access tokens through Supabase Auth,
+  exposes `/api/health`, applies configured CORS origins, and provides
+  server-side path, quiz, certificate, and admin routes.
+- **Schema/data:** the migration defines catalog, profile, bookmark,
+  application, watch-progress, path/quiz, certificate, admin, rate-limit, and
+  AI tables. It enables RLS, adds owner/admin policies, profile creation on
+  sign-up, a safe certificate verification function, and server-only RPCs.
+  The seeder upserts stable IDs in batches and verifies counts after a real
+  seed.
+- **Config/docs:** root/client/server env examples, Vite env directory,
+  Supabase CLI config/scripts, and `README.md` were updated. The README's old
+  merge-conflict markers and Firebase setup instructions were removed.
+- **Tests:** `tests/e2e/auth.spec.js` now checks client validation/error mapping
+  and contains local-Supabase-gated auth/OAuth tests;
+  `tests/supabase-rls.test.mjs` contains local-only RLS checks.
+  `tests/e2e/app.spec.js` was aligned with the updated friendly video empty
+  state.
 
-**Run-verified in this audit:** catalog rendering/responsive layouts; default demo exclusion and demo-safe apply behavior; URL-synced navigation/filter scenarios; video filters, aliases, modal, and guest watch persistence; learning-path guest quiz flow; certificate UI/download/verification behavior; AI disabled/fallback UI; the development API health endpoint; production build; and local unit/search/data validations. The relevant Playwright/API test paths use local data or mocked API responses in several cases; they do not prove live provider/database behavior.
+## 3. Root-cause report and observed behavior
 
-**Not verified:** live Firebase or Supabase sign-up/sign-in, Google OAuth completion, password reset email delivery, authenticated cross-device persistence, actual Firestore contents, Supabase RLS, live certificate issuance/revocation, admin operations against a remote database, live AI-provider calls, or offline PWA installation.
+| Report | Finding |
+| --- | --- |
+| Google login failing | Supabase OAuth code now calls the Google provider redirect endpoint, but no real provider credentials, dashboard callback setup, or session return was tested. The browser test is skipped unless the local Supabase setup is explicitly enabled. Hosted Google login is not claimed to work. |
+| “0 of 0 internships/organizations” | Not reproduced. The browser displayed 20 internship programs; the catalog source contains 60 listings. Companies displayed from the bundled catalog (128 non-demo of 148 total). Those are local seed results, not live database counts. |
+| “0 of 8 watched” | Expected for a new guest with no locally recorded progress. Existing Playwright coverage confirms guest watch state persists after reload; the displayed count is user-driven. |
+| Filters/reset broken | Not reproduced for tested cases. Search/filter unit coverage passed 1,084/1,084, and browser tests cover company filters, video filters, and responsive directory rendering. This does not prove every filter against a live Supabase catalog. |
+| API/CORS/ports | `GET http://localhost:3001/api/health` returned HTTP 200 with `{"status":"ok","supabaseConfigured":false}`. A request with origin `http://localhost:3000` received the matching `Access-Control-Allow-Origin` header. The app loaded from port 3000. Existing listeners were already present; they were not stopped or replaced. |
+| Browser console/network | A reload of the open app produced 0 captured console errors, 0 uncaught page errors, and 0 failed requests. Playwright browser tests also completed with no final failures. |
+| Empty/developer copy | The former video empty-state text referred to a static edition. It was replaced with a user-facing empty state, and the corresponding browser assertion was updated. |
+| Duplicates/half-finished work | The older Firebase tree under `data/client/src/services/` remains alongside the active `client/src/services/` tree. It is not imported by the current app. Firebase seed/rules/emulator files are also retained pending migration verification. |
 
-## 4. Data inventory
+## 4. Features and verification status
 
-Counts are from checked-in seed files, not a live database. `verified` is only the record’s existing metadata flag; this audit did not independently confirm listings on official sites.
+| Feature | Evidence/status |
+| --- | --- |
+| Home, internship directory, company directory, bundled catalog | Run-verified through Playwright and the open browser. The browser showed 20 default internship programs. Company count 128/148 was verified from the earlier audit and current E2E catalog checks; current Supabase counts are not verified. |
+| Search, internship/company filters, demo visibility, URL state | Search test passed 1,084/1,084; browser scenarios passed. Live Supabase filtering is not verified. |
+| Course catalog, skills matcher, video catalog and guest watch tracking | Browser/unit tests passed, including video filters and watched-state reload persistence. |
+| Learning paths and guest quiz UI | Browser tests passed using the existing app test flows. The Supabase-backed path API and persisted quiz ledger have not been tested against a database. |
+| Certificate UI/download/public verification states | Existing browser and certificate unit tests passed. Supabase issuance, signing-secret configuration, and live RLS are not verified. |
+| Guest profile/tracker/bookmarks | Local guest flows are exercised by browser tests. Guest-to-Supabase migration has not been exercised against a real/local database. |
+| Supabase email registration/login/reset/logout | Validation and friendly error mapping are browser-tested. Actual account operations are skipped because local Supabase test prerequisites were not available. |
+| Google OAuth | Redirect initiation test exists but is skipped without explicitly enabled local Supabase credentials. Hosted Google provider setup and returned session are not verified. |
+| Admin/catalog writes | Service code and API routes exist; no authenticated admin operation was run against Supabase. |
+| AI guidance/resume analysis | Unit and mocked-browser tests passed. Live AI provider calls are not verified. |
+| PWA/theme/responsive layout | Existing browser tests passed at 360, 768, and 1280 px for covered pages; the app's theme controls remain. Full install/offline behavior was not retested here. |
 
-| Seed file | Count | Metadata notes |
-|---|---:|---|
-| `data/seed/companies.json` | 148 | 14 `verified: true`; 20 `isDemo: true`. |
-| `data/seed/internships.json` | 60 | 17 `verified: true`; 40 `isDemo: true`. |
-| `data/seed/courses.json` | 26 | Source-file records; external availability not rechecked. |
-| `data/seed/videos.json` | 128 | Source-file records; video availability not rechecked live. |
-| `data/seed/paths.json` | 7 paths | Contains learning-path/quiz content; catalog references are covered by existing tests. |
+## 5. Data inventory
 
-Live Firebase/Supabase table or collection counts are **not verified**. External URLs, opening status, and deadlines were not rechecked during this audit.
+The following are source-file counts, not database row counts. The Supabase
+seeder's dry run reported the same counts, including path child records.
 
-## 5. Baseline validation results
+| Source | Count | Notes |
+| --- | ---: | --- |
+| `data/seed/companies.json` | 148 | 20 marked demo; 14 retain an existing `verified: true` flag. Those flags were not independently rechecked against official sites in this migration phase. |
+| `data/seed/internships.json` | 60 | 40 marked demo; 17 retain an existing `verified: true` flag. Those flags were not independently rechecked against official sites in this migration phase. |
+| `data/seed/courses.json` | 26 | Source count validated; external availability not rechecked. |
+| `data/seed/videos.json` | 128 | Source count validated; external availability not rechecked in this phase. |
+| `data/seed/paths.json` | 7 paths | 22 path items and 7 quizzes, confirmed by the seeder dry run. |
 
-- `npm run build`: **passed**, Vite transformed 272 modules.
-- `npm run validate:data`: **passed**, 148 organizations, 60 internships, 26 courses, 128 videos.
+These are source records, not independently verified facts. No live Supabase
+table counts are available. The catalog retains known gaps/unknown fields; the
+UI's “Check official site” copy and demo labeling remain relevant. Existing
+`verified: true` metadata should be rechecked at official sources before being
+treated as current.
+
+## 6. Database and RLS state
+
+The SQL file defines:
+
+- Public-readable catalog tables (`companies`, `internships`, `courses`,
+  `videos`, `learning_paths`, and `path_items`), with writes restricted by an
+  admin check.
+- Owner-scoped profiles, bookmarks, applications, watched videos, course
+  declarations, quiz-result reads, certificate settings, and AI guidance.
+- Server-managed quiz attempts/ledgers/results, guest progress, certificates,
+  rate-limit/AI usage tables, and admin records.
+- RLS enabled on every table defined by the migration; catalog/admin and
+  owner-specific policies; no client policy that allows self-promotion to
+  admin; and a trigger that creates a profile after Supabase Auth sign-up.
+- Service-role-only RPCs for quiz attempt recording/completion, guest quiz
+  result claiming, and certificate-name settings. Certificate records are
+  server-written; owners can read their own rows. A restricted public
+  verification function returns only consented public fields.
+
+**Not verified:** the migration has not been applied or parsed by a PostgreSQL
+server; no RLS query has run against local or hosted Supabase; no seed has been
+written; and no table counts have been queried. The RLS test reported skipped,
+not passed. Docker and the Supabase CLI were not found on PATH during this
+check.
+
+## 7. Validation results
+
+- `npm run build`: **passed**; Vite transformed 300 modules.
+- `npm run validate:data`: **passed**; 148 companies, 60 internships, 26
+  courses, 128 videos.
 - `npm run test:search`: **1,084 passed, 0 failed**.
-- `npm run test:videos`, `test:ai`, `test:certificates`, and `node --test tests/dev-config.test.mjs`: **24 passed, 0 failed**.
-- `npm run test:e2e`: **35 passed, 13 skipped, 0 failed**. The skipped tests are the Firebase Auth Emulator cases; the emulator was not enabled.
-- Manual browser/API smoke: filter/reset returned expected counts; `/api/health` returned 200; **0 console errors and 0 failed requests**.
-- Firebase rules/emulator tests were not run: Java is unavailable. Supabase migrations/seed/RLS cannot be run yet: the Supabase CLI and server service-role key are unavailable.
+- `npm run test:videos`: **5 passed, 0 failed**.
+- `npm run test:ai`: **10 passed, 0 failed**.
+- `npm run test:certificates`: **6 passed, 0 failed**.
+- `npm run test:e2e`: **37 passed, 2 skipped, 0 failed**. The skipped tests
+  are local-Supabase authentication and Google redirect cases.
+- `npm run test:rls`: **0 passed, 1 skipped, 0 failed**; local Supabase
+  prerequisites were not satisfied.
+- `npm run seed:supabase -- --dry-run`: **passed**, reporting 148 companies,
+  60 internships, 26 courses, 128 videos, 7 paths, 22 path items, and 7
+  quizzes.
+- `node --check` passed for the new auth/RLS test and Supabase server/seeder
+  files; `npm ls --depth=0` completed successfully.
+- Manual browser reload: **0 console errors, 0 uncaught page errors, 0 failed
+  requests**. API health/CORS smoke check: **HTTP 200**, expected origin
+  allowed, Supabase not configured.
+- The production preview started on an unused verification port and returned
+  HTTP 200. Ports 3000/3001 were already occupied by the running app/API, so
+  those processes were verified rather than restarted or stopped.
+- `npm run check`: **passed**. Its final RLS step skipped because no explicit
+  local Supabase test configuration was available. The project has no lint
+  script.
 
-## 6. Open problems and next steps
+## 8. Open problems and prioritized next steps
 
-1. Replace the active Firebase client/server service paths with Supabase in a staged migration; keep Firebase assets until the replacement is verified, as requested.
-2. Add and apply a Supabase schema/RLS migration and seed the unchanged `data/seed` source only after server credentials are supplied. Do not claim remote counts or authorization until queried.
-3. Keep Supabase service-role credentials server-only; configure the public Vite URL/anon-key variables separately. The current local Supabase variable names do not satisfy the requested Vite/server configuration.
-4. Correct the stale developer-facing skills-video message and update stale Firebase setup documentation once migration behavior is implemented.
-5. Resolve the README’s literal merge-conflict markers and confirm the canonical source/style/icon directories before removing any duplicate copy.
-6. Re-run the auth, API, data, RLS, and browser matrix against a configured Supabase project (or explicit local Supabase stack). A Google dashboard/provider setup and a real account may still be required for end-to-end OAuth.
+1. **Apply and validate the migration:** install/use Supabase CLI with Docker
+   for a local stack, or apply the SQL in the intended Supabase SQL Editor.
+   Then inspect policy/function creation and run the gated RLS tests.
+2. **Configure safe local credentials:** set public URL/anon key in root
+   `.env`; keep the service-role key only in `server/.env`. Use the explicit
+   local flags before running destructive auth/seed tests.
+3. **Run auth integration tests:** verify sign-up/profile trigger, wrong
+   password, duplicate email, reset/update, login, logout, guest migration,
+   and user isolation against local Supabase. The Google test only reaches the
+   local authorize endpoint; a real provider round trip needs dashboard
+   credentials and redirect settings.
+4. **Seed and compare live counts:** run the non-dry-run seeder only against a
+   confirmed target; query table counts and compare with source counts.
+5. **Recheck existing verified records:** confirm their factual fields and
+   application/source links on official sites before relying on current
+   `verified: true` flags.
+6. **Retire legacy Firebase artifacts only after verification:** confirm no
+   active references, then move the Firebase config/rules/service/seed/test
+   files to `_to_delete/firebase` and remove Firebase dependencies.
+7. **Consider additional lint/type tooling only if desired:** there is
+   currently no lint script; no lint result is claimed.
 
+### Dashboard steps still required for Google
+
+In Supabase Authentication settings, enable the Google provider and supply its
+Google Cloud Client ID/Secret. In Google Cloud, add the Supabase callback URL
+shown by Supabase (normally
+`https://<project-ref>.supabase.co/auth/v1/callback`). In Supabase URL
+Configuration, set the deployed app Site URL and allow the local/preview/
+deployed app Redirect URLs. Then test the full redirect and session return with
+a real Google account.

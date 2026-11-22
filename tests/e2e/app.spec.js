@@ -171,7 +171,7 @@ test('video tabs, topic filters, language filters, and aliases work', async ({ p
 
   await page.locator('#video-tab-skills').click();
   await expect(page.locator('#video-tab-skills')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#video-classes-list')).toContainText('static edition does not include');
+  await expect(page.locator('#video-classes-list')).toContainText('No skills videos are available yet.');
 
   await page.locator('#video-tab-prep').click();
   await page.getByRole('button', { name: 'Resume & CV' }).click();

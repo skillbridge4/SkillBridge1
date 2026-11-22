@@ -28,7 +28,7 @@ const upload = multer({
 
 export function createAiRouter(express, dependencies) {
   const router = express.Router();
-  const { optionalAuthenticate, requireFirestore } = dependencies;
+  const { optionalAuthenticate } = dependencies;
 
   router.get('/status', (_request, response) => {
     response.json({ enabled: isProviderEnabled() });
@@ -44,7 +44,7 @@ export function createAiRouter(express, dependencies) {
         return;
       }
       const fallback = buildGuidanceFallback(input, catalogs);
-      const quota = await reserveQuota(request, requireFirestore);
+      const quota = await reserveQuota(request);
       if (!quota) {
         response.status(429).json({
           error: 'Your daily AI request limit has been reached. Showing a rule-based plan instead.',
@@ -88,7 +88,7 @@ export function createAiRouter(express, dependencies) {
         });
         return;
       }
-      handleResume(request, response, { requireFirestore }).catch(() => {
+      handleResume(request, response).catch(() => {
         response.status(503).json({ error: 'Resume analysis is unavailable. Try again or paste readable resume text.' });
       });
     });
@@ -97,7 +97,7 @@ export function createAiRouter(express, dependencies) {
   return router;
 }
 
-async function handleResume(request, response, dependencies) {
+async function handleResume(request, response) {
   try {
     const body = request.body || {};
     requireConsent(body.consent);
@@ -111,7 +111,7 @@ async function handleResume(request, response, dependencies) {
       : validateResumeText(body.resumeText);
     const selectedInternshipId = validateInternshipId(body.internshipId);
     const fallback = buildResumeFallback(resumeText, selectedInternshipId, catalogs);
-    const quota = await reserveQuota(request, dependencies.requireFirestore);
+    const quota = await reserveQuota(request);
     if (!quota) {
       response.status(429).json({
         error: 'Your daily AI request limit has been reached. Showing a rule-based review instead.',
@@ -178,13 +178,10 @@ async function generateValidated(prompt, validator) {
   throw new Error('AI response could not be validated.');
 }
 
-async function reserveQuota(request, requireFirestore) {
-  let db = null;
-  if (request.user) db = requireFirestore();
+async function reserveQuota(request) {
   return reserveAiQuota({
     uid: request.user?.uid,
-    ip: request.ip || request.socket.remoteAddress,
-    db
+    ip: request.ip || request.socket.remoteAddress
   });
 }
 

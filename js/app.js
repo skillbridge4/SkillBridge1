@@ -43,7 +43,7 @@ import {
   LEARNING_PATH_IDS,
   DEFAULT_PATH_PASS_MARK
 } from '../client/src/constants.js';
-import { getMissingFirebaseConfig, isFirebaseConfigured } from '../client/src/services/firebase.js';
+import { isSupabaseConfigured } from '../client/src/lib/supabase.js';
 import {
   companiesService,
   coursesService,
@@ -76,6 +76,7 @@ import {
 import {
   mergeGuestData,
   consumeGoogleRedirectReturnTo,
+  consumeAuthRedirectError,
   getAuthErrorMessage,
   getGoogleRedirectResult,
   logAuthError,
@@ -84,7 +85,8 @@ import {
   signInWithEmail,
   signInWithGoogle,
   signOutUser,
-  subscribeToAuth
+  subscribeToAuth,
+  updatePassword
 } from '../client/src/services/auth.js';
 import { initAiGuidance, renderAiGuidance, setGuidanceSkills } from './ai-guidance.js';
 import { initResumeAnalyser, renderResumeAnalyser } from './resume-analyser.js';
@@ -280,7 +282,6 @@ async function fetchAll(service) {
 }
 
 function showCatalogError() {
-  if (!import.meta.env.DEV) return;
   const banner = document.getElementById('catalog-error-banner');
   if (!banner) return;
   banner.hidden = false;
@@ -306,7 +307,7 @@ function showCatalogError() {
 }
 
 async function loadCatalogs() {
-  if (!isFirebaseConfigured()) return;
+  if (!isSupabaseConfigured()) return;
 
   const requests = [
     ['companies', companiesService, records => { rawCompanies = records; }],
@@ -319,12 +320,12 @@ async function loadCatalogs() {
     try {
       const records = await fetchAll(service);
       if (!records.length) {
-        console.info(`[Catalog] Firestore ${name} is empty; using bundled seed data.`);
+        console.info(`[Catalog] Supabase ${name} is empty; using bundled seed data.`);
         return;
       }
       apply(records);
     } catch (error) {
-      console.error(`[Catalog] Failed to load ${name} from Firestore; keeping bundled seed data.`, error);
+      console.error(`[Catalog] Failed to load ${name} from Supabase; keeping bundled seed data.`, error);
       failures.push(name);
     }
   }));
@@ -454,7 +455,7 @@ async function syncAuthenticatedUser(user) {
 async function initializeAuth() {
   state.authStatus = 'loading';
   updateAuthPresentation();
-  if (!isFirebaseConfigured()) {
+  if (!isSupabaseConfigured()) {
     state.authStatus = 'guest';
     state.guestMode = Boolean(safeStorageGet(STORAGE_KEYS.GUEST_MODE, false));
     updateAuthPresentation();
@@ -463,8 +464,11 @@ async function initializeAuth() {
   }
 
   let redirectError = null;
+  let passwordRecovery = window.location.pathname.endsWith('/reset-password')
+    || window.location.hash.includes('reset-password');
   try {
     const redirectResult = await getGoogleRedirectResult();
+    redirectError = consumeAuthRedirectError();
     const returnTo = consumeGoogleRedirectReturnTo();
     if (redirectResult?.user && returnTo) {
       const currentLocation = `${location.pathname}${location.search}${location.hash}`;
@@ -488,7 +492,8 @@ async function initializeAuth() {
     resolveInitialState = resolve;
   });
   try {
-    await subscribeToAuth(user => {
+    await subscribeToAuth((user, event) => {
+      if (event === 'PASSWORD_RECOVERY') passwordRecovery = true;
       state.user = user;
       state.authStatus = user ? 'authenticated' : 'guest';
       if (user) clearGuestMode();
@@ -529,7 +534,8 @@ async function initializeAuth() {
       }
     });
     await initialState;
-    if (redirectError) showLoginModal({ initialError: getAuthErrorMessage(redirectError) });
+    if (passwordRecovery) showLoginModal({ passwordRecovery: true });
+    else if (redirectError) showLoginModal({ initialError: getAuthErrorMessage(redirectError) });
   } catch (error) {
     state.authStatus = 'error';
     updateAuthPresentation();
@@ -549,8 +555,8 @@ function setAuthRequestInProgress(loading, activeButtonId = '') {
   state.authRequestInProgress = loading;
   const dialog = document.getElementById('global-modal-dialog');
   if (!dialog) return;
-  const configured = isFirebaseConfigured();
-  dialog.querySelectorAll('#auth-google, #auth-submit, #auth-forgot-password').forEach(button => {
+  const configured = isSupabaseConfigured();
+  dialog.querySelectorAll('#auth-google, #auth-submit, #auth-forgot-password, #auth-update-password-submit').forEach(button => {
     const active = loading && button.id === activeButtonId;
     button.disabled = loading || !configured || state.authStatus === 'loading';
     button.setAttribute('aria-busy', String(active));
@@ -566,6 +572,8 @@ function setAuthRequestInProgress(loading, activeButtonId = '') {
           ? 'Continue with Google'
           : button.id === 'auth-forgot-password'
             ? 'Forgot password?'
+            : button.id === 'auth-update-password-submit'
+              ? 'Save new password'
             : dialog.querySelector('#auth-email-form')?.dataset.mode === 'register'
               ? 'Create account'
               : 'Sign in';
@@ -618,11 +626,11 @@ function validateAuthForm(form) {
   return errors.length === 0;
 }
 
-function showLoginModal({ initialError = '', triggerElement = null } = {}) {
-  const configured = isFirebaseConfigured();
+function showLoginModal({ initialError = '', triggerElement = null, passwordRecovery = false } = {}) {
+  const configured = isSupabaseConfigured();
   const message = configured
     ? 'Sign in to sync your profile and saved activity.'
-    : 'Email and Google sign-in are unavailable right now. You can continue browsing as a guest.';
+    : 'Account sync is unavailable right now. You can continue browsing as a guest.';
   const authControlsDisabled = !configured
     || state.authStatus === 'loading'
     || state.authRequestInProgress;
@@ -710,6 +718,21 @@ function showLoginModal({ initialError = '', triggerElement = null } = {}) {
               </button>
             </div>
           </form>
+          <form id="auth-update-password-form" class="form-stack auth-form" novalidate hidden>
+            <div class="form-group auth-field">
+              <label class="form-label" for="auth-new-password">New password</label>
+              <input id="auth-new-password" name="newPassword" class="form-input" type="password" autocomplete="new-password" minlength="8" required>
+            </div>
+            <div class="form-group auth-field">
+              <label class="form-label" for="auth-new-password-confirm">Confirm new password</label>
+              <input id="auth-new-password-confirm" name="newPasswordConfirm" class="form-input" type="password" autocomplete="new-password" minlength="8" required>
+            </div>
+            <div class="card-actions">
+              <button id="auth-update-password-submit" class="btn btn-primary" type="submit" data-auth-action aria-busy="false" ${authControlsDisabled ? 'disabled' : ''}>
+                <span data-auth-label>Save new password</span><span class="auth-spinner" data-auth-spinner aria-hidden="true" hidden></span>
+              </button>
+            </div>
+          </form>
           <p id="auth-error" class="text-muted" role="alert" aria-live="assertive" tabindex="-1"></p>
         </div>
         <div class="modal-footer auth-footer">
@@ -718,6 +741,16 @@ function showLoginModal({ initialError = '', triggerElement = null } = {}) {
       </section>
     </div>
   `, triggerElement);
+  if (passwordRecovery) {
+    const title = document.getElementById('active-modal-title');
+    if (title) title.textContent = 'Choose a new password';
+    document.getElementById('auth-subtitle').textContent = 'Set a new password for your SkillBridge account.';
+    document.getElementById('auth-google').hidden = true;
+    document.querySelector('.auth-divider').hidden = true;
+    document.getElementById('auth-email-form').hidden = true;
+    document.getElementById('auth-update-password-form').hidden = false;
+    document.getElementById('auth-guest').hidden = true;
+  }
   setAuthFeedback(initialError, initialError ? 'error' : 'info');
   document.getElementById('auth-guest')?.addEventListener('click', () => {
     state.authStatus = 'guest';
@@ -792,11 +825,15 @@ function showLoginModal({ initialError = '', triggerElement = null } = {}) {
     const name = form.querySelector('#auth-name').value.trim();
     const email = form.querySelector('#auth-email').value.trim();
     const password = form.querySelector('#auth-password').value;
-    setAuthRequestInProgress(true, 'auth-forgot-password');
+    setAuthRequestInProgress(true, 'auth-submit');
     try {
       if (form.dataset.mode === 'register') {
         const confirmation = form.querySelector('#auth-password-confirm').value;
-        await registerWithEmail(name, email, password, confirmation);
+        const user = await registerWithEmail(name, email, password, confirmation);
+        if (user?.requiresEmailConfirmation) {
+          setAuthFeedback('Your account was created. Check your email to confirm it before signing in.', 'success');
+          return;
+        }
       } else {
         await signInWithEmail(email, password);
       }
@@ -820,10 +857,26 @@ function showLoginModal({ initialError = '', triggerElement = null } = {}) {
       form.querySelector('#auth-email').focus();
       return;
     }
-    setAuthRequestInProgress(true, 'auth-submit');
+    setAuthRequestInProgress(true, 'auth-forgot-password');
     try {
       await sendPasswordReset(email);
       setAuthFeedback('If an account exists for that email, a password reset email has been sent.', 'success');
+    } catch (error) {
+      logAuthError(error);
+      setAuthFeedback(getAuthErrorMessage(error));
+    } finally {
+      setAuthRequestInProgress(false);
+    }
+  });
+  document.getElementById('auth-update-password-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const password = document.getElementById('auth-new-password').value;
+    const confirmation = document.getElementById('auth-new-password-confirm').value;
+    setAuthRequestInProgress(true, 'auth-update-password-submit');
+    try {
+      await updatePassword(password, confirmation);
+      closeModal();
+      showToast('Your password has been updated.', 'success');
     } catch (error) {
       logAuthError(error);
       setAuthFeedback(getAuthErrorMessage(error));
@@ -3350,7 +3403,7 @@ function saveProfileFromForm() {
     saveUserProfile(state.user.uid, state.profile).then(() => {
       showToast('Profile updated successfully!', 'success');
     }).catch(error => {
-      console.error('[Profile] Could not sync profile to Firebase.', error);
+      console.error('[Profile] Could not sync profile to Supabase.', error);
       showToast('Profile saved in this browser, but could not be synced to your account.', 'warning');
     });
   } else {
@@ -3629,7 +3682,7 @@ function renderVideos() {
   const count = document.getElementById('video-result-count');
   if (count) count.textContent = `${filtered.length} class${filtered.length === 1 ? '' : 'es'} found`;
   const emptyMessage = state.videoCategory === 'Skills'
-    ? 'The static edition does not include a separate skills-video catalog yet. Browse Skills & Courses for the existing learning catalog.'
+    ? 'No skills videos are available yet. Explore Skills & Courses for other learning resources.'
     : 'Try a different search or filter.';
   list.innerHTML = filtered.length ? filtered.map(video => {
     const watched = state.watchedVideos.includes(video.id);

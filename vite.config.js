@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => {
   const config = getDevConfig(environment);
 
   return {
-    envDir: 'client',
+    envDir: '.',
     plugins: [{
       name: 'protect-learning-path-answer-key',
       configureServer(server) {
