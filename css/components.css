@@ -1501,6 +1501,37 @@
   background: #000;
 }
 
+.video-class-card-skeleton .video-skeleton-block,
+.video-skeleton-line {
+  background: linear-gradient(90deg, var(--bg-subtle), var(--bg-card), var(--bg-subtle));
+  background-size: 200% 100%;
+  animation: video-skeleton-loading 1.2s ease-in-out infinite;
+  border-radius: var(--radius-sm);
+}
+
+.video-class-card-skeleton .video-skeleton-block {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 0.9rem;
+}
+
+.video-skeleton-line {
+  height: 0.85rem;
+  margin-bottom: 0.6rem;
+}
+
+@keyframes video-skeleton-loading {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video-class-card-skeleton .video-skeleton-block,
+  .video-skeleton-line {
+    animation: none;
+  }
+}
+
 [hidden] {
   display: none !important;
 }

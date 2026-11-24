@@ -24,6 +24,7 @@ import {
   getVideosForInternship
 } from './video-utils.js';
 import companiesSeed from '../data/seed/companies.json';
+import videosSeed from '../data/seed/videos.json';
 import {
   CITIES_BY_STATE,
   COMPANY_TYPES,
@@ -93,6 +94,8 @@ import { initResumeAnalyser, renderResumeAnalyser } from './resume-analyser.js';
 
 let internshipPrepVideos = [];
 let allVideos = [];
+let videoLoadStatus = 'loading';
+let videoLoadError = '';
 
 // Safe fallbacks if running in environment where window holds data
 let rawInternships = INTERNSHIPS.map(adaptInternship);
@@ -281,6 +284,40 @@ async function fetchAll(service) {
   return records;
 }
 
+function isValidVideoRecord(video) {
+  return Boolean(
+    video
+    && typeof video.id === 'string'
+    && typeof video.title === 'string'
+    && typeof video.url === 'string'
+    && typeof video.category === 'string'
+  );
+}
+
+function setVideoCatalog(records, source = 'bundled seed') {
+  const valid = Array.isArray(records) ? records.filter(isValidVideoRecord) : [];
+  allVideos = valid;
+  internshipPrepVideos = valid.filter(video => video.category === 'Internship Prep');
+  if (valid.length) {
+    videoLoadStatus = 'ready';
+    videoLoadError = '';
+    if (internshipPrepVideos.length !== valid.length) {
+      console.info(`[Videos] Loaded ${valid.length} videos from ${source}; ${internshipPrepVideos.length} are Internship Prep classes.`);
+    }
+  } else {
+    internshipPrepVideos = [];
+    allVideos = [];
+    videoLoadStatus = 'error';
+    videoLoadError = 'Video classes could not be loaded right now.';
+  }
+  return valid.length > 0;
+}
+
+function ensureBundledVideoFallback() {
+  if (allVideos.length) return true;
+  return setVideoCatalog(videosSeed, 'bundled seed');
+}
+
 function showCatalogError() {
   const banner = document.getElementById('catalog-error-banner');
   if (!banner) return;
@@ -307,13 +344,20 @@ function showCatalogError() {
 }
 
 async function loadCatalogs() {
-  if (!isSupabaseConfigured()) return;
+  if (!isSupabaseConfigured()) {
+    ensureBundledVideoFallback();
+    return;
+  }
 
   const requests = [
     ['companies', companiesService, records => { rawCompanies = records; }],
     ['internships', internshipsService, records => { rawInternships = records.map(adaptInternship); }],
     ['courses', coursesService, records => { rawCourses = records; }],
-    ['videos', videosService, records => { allVideos = records; internshipPrepVideos = records; }]
+    ['videos', videosService, records => {
+      if (Array.isArray(records) && records.length) {
+        setVideoCatalog(records, 'Supabase');
+      }
+    }]
   ];
   const failures = [];
   await Promise.all(requests.map(async ([name, service, apply]) => {
@@ -329,11 +373,29 @@ async function loadCatalogs() {
       failures.push(name);
     }
   }));
+  if (failures.includes('videos')) ensureBundledVideoFallback();
   if (failures.length) showCatalogError();
   else {
     const banner = document.getElementById('catalog-error-banner');
     if (banner) banner.hidden = true;
   }
+}
+
+async function retryVideoLoad() {
+  videoLoadStatus = 'loading';
+  videoLoadError = '';
+  renderVideos();
+  try {
+    ensureBundledVideoFallback();
+    await loadCatalogs();
+  } catch (error) {
+    console.error('[Videos] Retry failed to load the video catalog.', error);
+  }
+  if (!allVideos.length) {
+    videoLoadStatus = 'error';
+    videoLoadError = 'Video classes could not be loaded right now.';
+  }
+  renderVideos();
 }
 
 async function loadLearningPaths() {
@@ -3647,13 +3709,17 @@ function renderVideos() {
   if (progressFill) progressFill.style.width = `${progress.percent}%`;
   if (progressTrack) progressTrack.setAttribute('aria-valuenow', String(progress.percent));
   const progressLabel = document.getElementById('video-path-progress-label');
-  if (progressLabel) progressLabel.textContent = `${progress.completed} of ${progress.total} watched`;
-  learningPath.innerHTML = pathVideos.map((video, index) => `
+  if (progressLabel) {
+    progressLabel.textContent = videoLoadStatus === 'loading' && !allVideos.length
+      ? 'Loading classes…'
+      : `${progress.completed} of ${progress.total} watched`;
+  }
+  learningPath.innerHTML = pathVideos.length ? pathVideos.map((video, index) => `
     <article class="video-path-item">
       <span class="video-path-step">${index + 1}</span>
       <div><h3>${escapeHtml(video.title)}</h3><span class="text-muted">${escapeHtml(video.topic)}</span></div>
       <button class="btn btn-outline btn-sm" type="button" data-video-open="${escapeHtml(video.id)}">Explore</button>
-    </article>`).join('');
+    </article>`).join('') : '<p class="text-muted">Video classes will appear here once loaded.</p>';
 
   const selectedTab = state.videoCategory === 'Skills' ? 'video-tab-skills' : 'video-tab-prep';
   const isSkillsTab = state.videoCategory === 'Skills';
@@ -3671,6 +3737,37 @@ function renderVideos() {
   const panel = document.getElementById('video-class-panel');
   if (panel) panel.setAttribute('aria-labelledby', selectedTab);
 
+  if (videoLoadStatus === 'loading' && !allVideos.length) {
+    const count = document.getElementById('video-result-count');
+    if (count) count.textContent = 'Loading video classes…';
+    list.setAttribute('aria-busy', 'true');
+    list.innerHTML = Array.from({ length: 6 }, (_, index) => `
+      <article class="video-class-card video-class-card-skeleton" aria-hidden="true">
+        <div class="video-thumbnail video-skeleton-block"></div>
+        <div class="video-skeleton-line" style="width: 45%;"></div>
+        <div class="video-skeleton-line" style="width: 90%; height: 1.1rem;"></div>
+        <div class="video-skeleton-line" style="width: 100%;"></div>
+        <div class="video-skeleton-line" style="width: 70%;"></div>
+      </article>`).join('');
+    return;
+  }
+
+  if (videoLoadStatus === 'error' && !allVideos.length) {
+    const count = document.getElementById('video-result-count');
+    if (count) count.textContent = 'Video classes unavailable';
+    list.setAttribute('aria-busy', 'false');
+    list.innerHTML = `<div class="empty-state" role="alert">
+      <h3>Could not load video classes</h3>
+      <p>${escapeHtml(videoLoadError || 'Please check your connection and try again.')}</p>
+      <button type="button" class="btn btn-primary" data-video-retry>Retry</button>
+    </div>`;
+    list.querySelector('[data-video-retry]')?.addEventListener('click', () => {
+      void retryVideoLoad();
+    });
+    return;
+  }
+
+  list.setAttribute('aria-busy', 'false');
   const filtered = filterVideos(internshipPrepVideos, {
     category: state.videoCategory,
     topic: state.videoTopic,
@@ -3691,9 +3788,9 @@ function renderVideos() {
       ${video.verified === true && /^[\w-]{11}$/.test(video.videoId || '')
         ? `<img class="video-thumbnail" src="https://i.ytimg.com/vi/${encodeURIComponent(video.videoId)}/hqdefault.jpg" alt="" loading="lazy" data-video-thumbnail="${escapeHtml(video.id)}">`
         : '<div class="video-thumbnail video-thumbnail-placeholder" aria-hidden="true">YouTube class</div>'}
-      <div class="video-class-card-top"><span class="badge badge-primary">${escapeHtml(video.topic)}</span><span class="badge badge-neutral">${escapeHtml(video.level)}</span></div>
-      <h2>${escapeHtml(video.title)}</h2><p class="video-class-description">${escapeHtml(video.description)}</p>
-      <p class="text-muted">${escapeHtml(video.language)} · ${escapeHtml(video.durationLabel)} · ${escapeHtml(video.type)}</p>
+      <div class="video-class-card-top"><span class="badge badge-primary">${escapeHtml(video.topic || 'Topic')}</span><span class="badge badge-neutral">${escapeHtml(video.level || 'All levels')}</span></div>
+      <h2>${escapeHtml(video.title)}</h2><p class="video-class-description">${escapeHtml(video.description || '')}</p>
+      <p class="text-muted">${escapeHtml(video.language || 'Language varies')} · ${escapeHtml(video.durationLabel || 'Varies')} · ${escapeHtml(video.type || 'Video')}</p>
       <div class="video-class-actions">
         <button type="button" class="btn btn-primary btn-sm" data-video-open="${escapeHtml(video.id)}">${video.verified === true && /^[\w-]{11}$/.test(video.videoId || '') ? 'Watch video' : 'Search on YouTube'}</button>
         <button type="button" class="btn btn-outline btn-sm" data-video-watch="${escapeHtml(video.id)}">${watched ? 'Watched ✓' : 'Mark as watched'}</button>
@@ -4425,26 +4522,29 @@ async function initializeApplication() {
     console.error('[Learning] Learning path data is invalid.', error);
     showToast('Learning path data could not be loaded.', 'danger');
   }
+
   try {
-    const response = await fetch('./data/seed/videos.json');
-    if (!response.ok) throw new Error(`Video catalog request failed: ${response.status}`);
-    const records = await response.json();
-    if (!Array.isArray(records)) throw new TypeError('Video catalog must be a JSON array');
-    allVideos = records;
-    internshipPrepVideos = records.filter(video =>
-      video && typeof video.id === 'string' &&
-      typeof video.title === 'string' &&
-      typeof video.url === 'string' &&
-      video.category === 'Internship Prep'
-    );
-    if (internshipPrepVideos.length !== records.length) {
-      console.warn('[Videos] Some invalid catalog records were omitted.');
-    }
+    setVideoCatalog(videosSeed, 'bundled seed');
   } catch (error) {
-    console.error('[Videos] Could not load the video catalog.', error);
-    showToast('Video classes could not be loaded. Please reload while online.', 'danger');
+    videoLoadStatus = 'error';
+    videoLoadError = 'Video classes could not be loaded right now.';
+    console.error('[Videos] Could not load the bundled video catalog.', error);
   }
-  await loadCatalogs();
+
+  try {
+    await loadCatalogs();
+  } catch (error) {
+    console.error('[Catalog] Catalog initialization failed.', error);
+    ensureBundledVideoFallback();
+  }
+
+  if (!allVideos.length) {
+    videoLoadStatus = 'error';
+    videoLoadError = 'Video classes could not be loaded right now.';
+    console.error('[Videos] No video catalog records were available after bundled and remote loading.');
+  }
+  if (state.currentRoute === 'videos') renderVideos();
+
   initTheme();
   updateBadges();
   initializeAiPages();
