@@ -45,6 +45,17 @@ export default defineConfig(({ mode }) => {
         }
       }
     },
+    preview: {
+      headers: {
+        'Cross-Origin-Opener-Policy': 'same-origin-allow-popups'
+      },
+      proxy: {
+        '/api': {
+          target: config.apiProxyTarget,
+          changeOrigin: true
+        }
+      }
+    },
     build: {
       outDir: 'dist',
       emptyOutDir: true,
