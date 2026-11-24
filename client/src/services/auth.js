@@ -131,7 +131,7 @@ export async function signInWithGoogle(onRedirect) {
   onRedirect?.('Redirecting to Google sign-in…');
   const { error } = await requireAuth().signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: `${window.location.origin}/` }
+    options: { redirectTo: window.location.origin }
   });
   if (error) throw error;
   return { redirecting: true };

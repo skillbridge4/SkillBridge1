@@ -1,4 +1,4 @@
-/**
+﻿/**
  * SkillBridge - Main Application Logic (app.js)
  * Architecture:
  * 1. Imports & Fallbacks
@@ -44,7 +44,7 @@ import {
   LEARNING_PATH_IDS,
   DEFAULT_PATH_PASS_MARK
 } from '../client/src/constants.js';
-import { isSupabaseConfigured } from '../client/src/lib/supabase.js';
+import { getSupabaseAvailability, isSupabaseConfigured } from '../client/src/lib/supabase.js';
 import {
   companiesService,
   coursesService,
@@ -252,7 +252,7 @@ function debounce(fn, delay = 250) {
 function adaptInternship(record) {
   const stipend = record.stipendMin == null && record.stipendMax == null
     ? 'Check official site'
-    : `₹${record.stipendMin ?? record.stipendMax}–${record.stipendMax ?? record.stipendMin}`;
+    : `â‚¹${record.stipendMin ?? record.stipendMax}â€“${record.stipendMax ?? record.stipendMin}`;
   const location = [record.city, record.state].filter(Boolean).join(', ') || 'Check official site';
   return {
     ...record,
@@ -426,7 +426,7 @@ function updateAuthPresentation() {
   if (action) {
     action.disabled = state.authStatus === 'loading';
     action.textContent = state.authStatus === 'loading'
-      ? 'Checking session…'
+      ? 'Checking sessionâ€¦'
       : state.user ? 'Sign out' : 'Sign in';
     action.setAttribute('aria-busy', String(state.authStatus === 'loading'));
   }
@@ -606,6 +606,8 @@ async function initializeAuth() {
   }
 }
 
+const AUTH_UNAVAILABLE_MESSAGE = 'Email and Google sign-in are unavailable right now. You can continue browsing as a guest.';
+
 function setAuthFeedback(message, kind = 'error') {
   const feedback = document.getElementById('auth-error');
   if (!feedback) return;
@@ -613,14 +615,83 @@ function setAuthFeedback(message, kind = 'error') {
   feedback.dataset.kind = kind;
 }
 
+function getAuthAvailabilityState() {
+  const availability = typeof getSupabaseAvailability === 'function'
+    ? getSupabaseAvailability()
+    : { configured: isSupabaseConfigured(), missing: [] };
+  const configured = Boolean(availability.configured);
+  const message = configured
+    ? 'Sign in to sync your profile and saved activity.'
+    : AUTH_UNAVAILABLE_MESSAGE;
+  return { ...availability, configured, message };
+}
+
+function applyAuthAvailabilityState(dialog, availability = getAuthAvailabilityState()) {
+  if (!dialog) return;
+  const unavailable = !availability.configured;
+  const note = dialog.querySelector('#auth-config-note');
+  if (note) {
+    note.textContent = availability.message;
+    note.hidden = !unavailable;
+  }
+  const formPanel = dialog.querySelector('.auth-form-panel');
+  if (formPanel) formPanel.dataset.authConfigured = String(availability.configured);
+
+  const controlIds = [
+    'auth-google',
+    'auth-submit',
+    'auth-forgot-password',
+    'auth-mode-toggle',
+    'auth-name',
+    'auth-email',
+    'auth-password',
+    'auth-password-confirm',
+    'auth-new-password',
+    'auth-new-password-confirm',
+    'auth-update-password-submit'
+  ];
+  controlIds.forEach(id => {
+    const control = dialog.querySelector(`#${id}`);
+    if (!control) return;
+    if (unavailable) {
+      control.disabled = true;
+      control.setAttribute('aria-disabled', 'true');
+      control.setAttribute('aria-describedby', 'auth-config-note');
+    } else {
+      control.disabled = false;
+      control.removeAttribute('aria-disabled');
+      if (control.getAttribute('aria-describedby') === 'auth-config-note') {
+        control.removeAttribute('aria-describedby');
+      }
+    }
+  });
+  dialog.querySelectorAll('.auth-password-toggle').forEach(button => {
+    button.disabled = unavailable;
+    if (unavailable) {
+      button.setAttribute('aria-disabled', 'true');
+      button.setAttribute('aria-describedby', 'auth-config-note');
+      button.tabIndex = -1;
+    } else {
+      button.removeAttribute('aria-disabled');
+      if (button.getAttribute('aria-describedby') === 'auth-config-note') {
+        button.removeAttribute('aria-describedby');
+      }
+      button.tabIndex = 0;
+    }
+  });
+}
+
 function setAuthRequestInProgress(loading, activeButtonId = '') {
   state.authRequestInProgress = loading;
   const dialog = document.getElementById('global-modal-dialog');
   if (!dialog) return;
-  const configured = isSupabaseConfigured();
+  const availability = getAuthAvailabilityState();
+  const configured = availability.configured;
   dialog.querySelectorAll('#auth-google, #auth-submit, #auth-forgot-password, #auth-update-password-submit').forEach(button => {
     const active = loading && button.id === activeButtonId;
     button.disabled = loading || !configured || state.authStatus === 'loading';
+    if (!configured) button.setAttribute('aria-disabled', 'true');
+    else button.removeAttribute('aria-disabled');
     button.setAttribute('aria-busy', String(active));
     const spinner = button.querySelector('[data-auth-spinner]');
     if (spinner) spinner.hidden = !active;
@@ -641,8 +712,39 @@ function setAuthRequestInProgress(loading, activeButtonId = '') {
               : 'Sign in';
     }
   });
+  const actionBusyIds = ['auth-google', 'auth-submit', 'auth-forgot-password', 'auth-update-password-submit'];
   dialog.querySelectorAll('#auth-forgot-password, #auth-mode-toggle, .auth-password-toggle')
-    .forEach(button => { button.disabled = loading; });
+    .forEach(button => button.setAttribute('aria-busy', String(loading && actionBusyIds.includes(button.id) && button.id === activeButtonId)));
+  dialog.querySelectorAll('#auth-mode-toggle, #auth-name, #auth-email, #auth-password, #auth-password-confirm, #auth-new-password, #auth-new-password-confirm')
+    .forEach(control => {
+      if (!configured) {
+        control.disabled = true;
+        control.setAttribute('aria-disabled', 'true');
+        control.setAttribute('aria-describedby', 'auth-config-note');
+        return;
+      }
+      control.disabled = loading || state.authStatus === 'loading';
+      control.removeAttribute('aria-disabled');
+      if (control.getAttribute('aria-describedby') === 'auth-config-note') {
+        control.removeAttribute('aria-describedby');
+      }
+    });
+  dialog.querySelectorAll('.auth-password-toggle').forEach(button => {
+    if (!configured) {
+      button.disabled = true;
+      button.setAttribute('aria-disabled', 'true');
+      button.setAttribute('aria-describedby', 'auth-config-note');
+      button.tabIndex = -1;
+      return;
+    }
+    button.disabled = loading || state.authStatus === 'loading';
+    button.removeAttribute('aria-disabled');
+    if (button.getAttribute('aria-describedby') === 'auth-config-note') {
+      button.removeAttribute('aria-describedby');
+    }
+    button.tabIndex = 0;
+  });
+  applyAuthAvailabilityState(dialog, availability);
 }
 
 function setAuthFieldError(form, fieldId, message = '') {
@@ -689,10 +791,8 @@ function validateAuthForm(form) {
 }
 
 function showLoginModal({ initialError = '', triggerElement = null, passwordRecovery = false } = {}) {
-  const configured = isSupabaseConfigured();
-  const message = configured
-    ? 'Sign in to sync your profile and saved activity.'
-    : 'Account sync is unavailable right now. You can continue browsing as a guest.';
+  const availability = getAuthAvailabilityState();
+  const configured = availability.configured;
   const authControlsDisabled = !configured
     || state.authStatus === 'loading'
     || state.authRequestInProgress;
@@ -725,17 +825,17 @@ function showLoginModal({ initialError = '', triggerElement = null, passwordReco
           </li>
         </ul>
       </aside>
-      <section class="auth-form-panel" aria-label="Sign in to SkillBridge">
+      <section class="auth-form-panel" aria-label="Sign in to SkillBridge" data-auth-configured="${configured}">
         <div class="modal-header auth-header">
           <div class="auth-heading-group">
             <h2 id="modal-title">Welcome back</h2>
             <p id="auth-subtitle" class="text-muted">Sign in to track internships and build your skills.</p>
-            <p class="text-muted auth-config-note" role="status">${escapeHtml(message)}</p>
+            <p id="auth-config-note" class="text-muted auth-config-note" role="status" aria-live="polite"${configured ? ' hidden' : ''}>${escapeHtml(availability.message)}</p>
           </div>
           <button class="btn btn-ghost btn-sm auth-close" data-close-modal aria-label="Close modal">&times;</button>
         </div>
         <div class="modal-body auth-body">
-          <button id="auth-google" class="btn btn-outline auth-google" type="button" data-auth-action aria-busy="false" ${authControlsDisabled ? 'disabled' : ''}>
+          <button id="auth-google" class="btn btn-outline auth-google" type="button" data-auth-action aria-busy="false" ${authControlsDisabled ? 'disabled aria-disabled="true"' : ''}${configured ? '' : ' aria-describedby="auth-config-note"'}>
             <svg class="auth-google-icon" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.5 13.3l7.8 6.1C12.2 13.7 17.6 9.5 24 9.5Z"/><path fill="#4285F4" d="M47.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h13.2c-.6 2.9-2.2 5.3-4.6 6.9l7.5 5.8c4.4-4.1 7.4-10.1 7.4-17.2Z"/><path fill="#FBBC05" d="M10.3 28.6A14.4 14.4 0 0 1 9.5 24c0-1.6.3-3.2.8-4.6l-7.8-6.1A23.9 23.9 0 0 0 0 24c0 3.9.9 7.6 2.5 10.7l7.8-6.1Z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-6.3L32 35.9c-2.1 1.4-4.8 2.2-8 2.2-6.4 0-11.8-4.2-13.7-9.9l-7.8 6.1C6.5 42.6 14.6 48 24 48Z"/></svg>
             <span data-auth-label>Continue with Google</span><span class="auth-spinner" data-auth-spinner aria-hidden="true" hidden></span>
           </button>
@@ -743,19 +843,19 @@ function showLoginModal({ initialError = '', triggerElement = null, passwordReco
           <form id="auth-email-form" class="form-stack auth-form" data-mode="signin" novalidate>
             <div class="form-group auth-field" data-auth-register-field hidden>
               <label class="form-label" for="auth-name">Full name</label>
-              <input id="auth-name" name="name" class="form-input" type="text" autocomplete="name" maxlength="120">
+              <input id="auth-name" name="name" class="form-input" type="text" autocomplete="name" maxlength="120" ${authControlsDisabled ? 'disabled aria-disabled="true"' : ''}${configured ? '' : ' aria-describedby="auth-config-note"'}>
               <span class="auth-field-error" data-field-error="auth-name"></span>
             </div>
             <div class="form-group auth-field">
               <label class="form-label" for="auth-email">Email</label>
-              <input id="auth-email" name="email" class="form-input" type="email" autocomplete="email" required aria-describedby="auth-email-error">
+              <input id="auth-email" name="email" class="form-input" type="email" autocomplete="email" required aria-describedby="auth-email-error${configured ? '' : ' auth-config-note'}" ${authControlsDisabled ? 'disabled aria-disabled="true"' : ''}>
               <span id="auth-email-error" class="auth-field-error" data-field-error="auth-email"></span>
             </div>
             <div class="form-group auth-field">
               <label class="form-label" for="auth-password">Password</label>
               <div class="auth-password-control">
-                <input id="auth-password" name="password" class="form-input" type="password" autocomplete="current-password" minlength="8" required aria-describedby="auth-password-hint auth-password-error">
-                <button class="auth-password-toggle" type="button" data-toggle-password="auth-password" aria-label="Show password" aria-pressed="false">Show</button>
+                <input id="auth-password" name="password" class="form-input" type="password" autocomplete="current-password" minlength="8" required aria-describedby="auth-password-hint auth-password-error${configured ? '' : ' auth-config-note'}" ${authControlsDisabled ? 'disabled aria-disabled="true"' : ''}>
+                <button class="auth-password-toggle" type="button" data-toggle-password="auth-password" aria-label="Show password" aria-pressed="false" ${authControlsDisabled ? 'disabled aria-disabled="true" tabindex="-1"' : ''}${configured ? '' : ' aria-describedby="auth-config-note"'}>Show</button>
               </div>
               <span id="auth-password-hint" class="auth-field-hint">Use at least 8 characters.</span>
               <span id="auth-password-error" class="auth-field-error" data-field-error="auth-password"></span>
@@ -763,19 +863,19 @@ function showLoginModal({ initialError = '', triggerElement = null, passwordReco
             <div class="form-group auth-field" data-auth-register-field hidden>
               <label class="form-label" for="auth-password-confirm">Confirm password</label>
               <div class="auth-password-control">
-                <input id="auth-password-confirm" name="passwordConfirm" class="form-input" type="password" autocomplete="new-password" minlength="8" aria-describedby="auth-password-confirm-error">
-                <button class="auth-password-toggle" type="button" data-toggle-password="auth-password-confirm" aria-label="Show confirm password" aria-pressed="false">Show</button>
+                <input id="auth-password-confirm" name="passwordConfirm" class="form-input" type="password" autocomplete="new-password" minlength="8" aria-describedby="auth-password-confirm-error${configured ? '' : ' auth-config-note'}" ${authControlsDisabled ? 'disabled aria-disabled="true"' : ''}>
+                <button class="auth-password-toggle" type="button" data-toggle-password="auth-password-confirm" aria-label="Show confirm password" aria-pressed="false" ${authControlsDisabled ? 'disabled aria-disabled="true" tabindex="-1"' : ''}${configured ? '' : ' aria-describedby="auth-config-note"'}>Show</button>
               </div>
               <span id="auth-password-confirm-error" class="auth-field-error" data-field-error="auth-password-confirm"></span>
             </div>
             <div class="auth-utility-row">
-              <button id="auth-forgot-password" class="btn btn-ghost btn-sm" type="button" aria-busy="false" ${authControlsDisabled ? 'disabled' : ''}>
+              <button id="auth-forgot-password" class="btn btn-ghost btn-sm" type="button" aria-busy="false" ${authControlsDisabled ? 'disabled aria-disabled="true"' : ''}${configured ? '' : ' aria-describedby="auth-config-note"'}>
                 <span data-auth-label>Forgot password?</span><span class="auth-spinner" data-auth-spinner aria-hidden="true" hidden></span>
               </button>
-              <button id="auth-mode-toggle" class="btn btn-ghost btn-sm" type="button" aria-controls="auth-email-form">Create account</button>
+              <button id="auth-mode-toggle" class="btn btn-ghost btn-sm" type="button" aria-controls="auth-email-form" ${authControlsDisabled ? 'disabled aria-disabled="true"' : ''}${configured ? '' : ' aria-describedby="auth-config-note"'}>Create account</button>
             </div>
             <div class="card-actions">
-              <button id="auth-submit" class="btn btn-primary" type="submit" data-auth-action aria-busy="false" ${authControlsDisabled ? 'disabled' : ''}>
+              <button id="auth-submit" class="btn btn-primary" type="submit" data-auth-action aria-busy="false" ${authControlsDisabled ? 'disabled aria-disabled="true"' : ''}${configured ? '' : ' aria-describedby="auth-config-note"'}>
                 <span data-auth-label>Sign in</span><span class="auth-spinner" data-auth-spinner aria-hidden="true" hidden></span>
               </button>
             </div>
@@ -783,14 +883,14 @@ function showLoginModal({ initialError = '', triggerElement = null, passwordReco
           <form id="auth-update-password-form" class="form-stack auth-form" novalidate hidden>
             <div class="form-group auth-field">
               <label class="form-label" for="auth-new-password">New password</label>
-              <input id="auth-new-password" name="newPassword" class="form-input" type="password" autocomplete="new-password" minlength="8" required>
+              <input id="auth-new-password" name="newPassword" class="form-input" type="password" autocomplete="new-password" minlength="8" required ${authControlsDisabled ? 'disabled aria-disabled="true"' : ''}${configured ? '' : ' aria-describedby="auth-config-note"'}>
             </div>
             <div class="form-group auth-field">
               <label class="form-label" for="auth-new-password-confirm">Confirm new password</label>
-              <input id="auth-new-password-confirm" name="newPasswordConfirm" class="form-input" type="password" autocomplete="new-password" minlength="8" required>
+              <input id="auth-new-password-confirm" name="newPasswordConfirm" class="form-input" type="password" autocomplete="new-password" minlength="8" required ${authControlsDisabled ? 'disabled aria-disabled="true"' : ''}${configured ? '' : ' aria-describedby="auth-config-note"'}>
             </div>
             <div class="card-actions">
-              <button id="auth-update-password-submit" class="btn btn-primary" type="submit" data-auth-action aria-busy="false" ${authControlsDisabled ? 'disabled' : ''}>
+              <button id="auth-update-password-submit" class="btn btn-primary" type="submit" data-auth-action aria-busy="false" ${authControlsDisabled ? 'disabled aria-disabled="true"' : ''}${configured ? '' : ' aria-describedby="auth-config-note"'}>
                 <span data-auth-label>Save new password</span><span class="auth-spinner" data-auth-spinner aria-hidden="true" hidden></span>
               </button>
             </div>
@@ -813,6 +913,8 @@ function showLoginModal({ initialError = '', triggerElement = null, passwordReco
     document.getElementById('auth-update-password-form').hidden = false;
     document.getElementById('auth-guest').hidden = true;
   }
+  const dialog = document.getElementById('global-modal-dialog');
+  applyAuthAvailabilityState(dialog, availability);
   setAuthFeedback(initialError, initialError ? 'error' : 'info');
   document.getElementById('auth-guest')?.addEventListener('click', () => {
     state.authStatus = 'guest';
@@ -947,7 +1049,8 @@ function showLoginModal({ initialError = '', triggerElement = null, passwordReco
     }
   });
   if (initialError) document.getElementById('auth-error')?.focus();
-  else document.getElementById('auth-email')?.focus();
+  else if (configured) document.getElementById('auth-email')?.focus();
+  else document.getElementById('auth-guest')?.focus();
 }
 
 /* ==========================================================================
@@ -1555,7 +1658,7 @@ function createInternshipCardHtml(internship) {
         <div>
           <div class="card-stipend">${escapeHtml(internship.stipend)}</div>
           <div class="card-deadline">Deadline: ${escapeHtml(internship.isDemo ? 'Demo only - no real deadline' : internship.deadline || 'Rolling / Check site')}</div>
-          <div class="verification-label">${internship.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(internship) ? `Verified · Last checked ${escapeHtml(internship.lastVerified)}` : 'Check official site'}</div>
+          <div class="verification-label">${internship.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(internship) ? `Verified Â· Last checked ${escapeHtml(internship.lastVerified)}` : 'Check official site'}</div>
         </div>
         <div class="card-actions">
           <button class="btn btn-outline btn-sm" data-action="view-details" data-id="${internship.id}">
@@ -1760,7 +1863,7 @@ function renderActiveFilterChips(filters) {
     ['sort', 'Sort', filters.sort !== 'newest' ? filters.sort : '']
   ].filter(([, , value]) => value);
   container.innerHTML = entries.map(([key, label, value]) =>
-    `<button type="button" class="chip active" data-clear-filter="${key}">${escapeHtml(label)}: ${escapeHtml(value)} ×</button>`
+    `<button type="button" class="chip active" data-clear-filter="${key}">${escapeHtml(label)}: ${escapeHtml(value)} Ã—</button>`
   ).join('');
   container.querySelectorAll('[data-clear-filter]').forEach(button => {
     button.addEventListener('click', () => clearInternshipFilter(button.dataset.clearFilter));
@@ -1851,17 +1954,17 @@ function showCompanyDetailModal(companyId, triggerElement) {
   const links = [
     website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noopener noreferrer">Website</a>` : '',
     careersUrl ? `<a href="${escapeHtml(careersUrl)}" target="_blank" rel="noopener noreferrer">Careers</a>` : ''
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(' Â· ');
   openModal(`
     <div class="modal-header">
       <div>
         <h2 id="modal-title">${escapeHtml(company.name)}</h2>
-        <p class="text-muted">${escapeHtml(company.sector || 'Industry: Check official site')} · ${escapeHtml(company.type || 'Type: Check official site')}</p>
+        <p class="text-muted">${escapeHtml(company.sector || 'Industry: Check official site')} Â· ${escapeHtml(company.type || 'Type: Check official site')}</p>
       </div>
       <button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
-      <p class="verification-label">${company.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(company) ? `Verified · Last checked ${escapeHtml(company.lastVerified)}` : 'Check official site'}</p>
+      <p class="verification-label">${company.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(company) ? `Verified Â· Last checked ${escapeHtml(company.lastVerified)}` : 'Check official site'}</p>
       <p>${escapeHtml(company.description || 'Description: Check official site')}</p>
       <p class="text-muted">${escapeHtml([company.city, company.state].filter(Boolean).join(', ') || 'Headquarters: Check official site')}</p>
       <p>${links || 'Official website: Check official site'}</p>
@@ -1907,14 +2010,14 @@ function renderCompanies() {
     const officialLinks = [
       website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noopener noreferrer">Website</a>` : '',
       careersUrl ? `<a href="${escapeHtml(careersUrl)}" target="_blank" rel="noopener noreferrer">Careers</a>` : ''
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).join(' Â· ');
     const programCount = counts.get(company.id) || 0;
     const location = [company.city, company.state].filter(Boolean).join(', ')
       || 'Headquarters: Check official site';
     const verification = company.isDemo
       ? '<span class="badge badge-warning badge-demo">Demo data</span>'
       : hasVerificationEvidence(company)
-        ? `Verified · Last checked ${escapeHtml(company.lastVerified)}`
+        ? `Verified Â· Last checked ${escapeHtml(company.lastVerified)}`
         : 'Check official site';
     return `
       <article class="course-card company-card">
@@ -1922,7 +2025,7 @@ function renderCompanies() {
           <div class="company-initials" aria-hidden="true">${escapeHtml(initials)}</div>
           <div>
             <h2 class="course-title">${escapeHtml(company.name)}</h2>
-            <p class="course-provider">${escapeHtml(company.sector || 'Industry: Check official site')} · ${escapeHtml(company.type || 'Type: Check official site')}</p>
+            <p class="course-provider">${escapeHtml(company.sector || 'Industry: Check official site')} Â· ${escapeHtml(company.type || 'Type: Check official site')}</p>
           </div>
         </div>
         <p class="card-desc">${escapeHtml(company.description || 'Description: Check official site')}</p>
@@ -2255,10 +2358,10 @@ function renderCourses() {
         </div>
 
         <h3 class="course-title">${escapeHtml(course.name)}</h3>
-        <div class="course-provider">${escapeHtml(course.provider)} • ${escapeHtml(course.duration)}</div>
+        <div class="course-provider">${escapeHtml(course.provider)} â€¢ ${escapeHtml(course.duration)}</div>
 
         <p class="card-desc">${escapeHtml(course.description)}</p>
-        <p class="verification-label">${course.verified === true ? 'Verified' : 'Check official site'}${course.lastVerified ? ` · Last checked ${escapeHtml(course.lastVerified)}` : ''}</p>
+        <p class="verification-label">${course.verified === true ? 'Verified' : 'Check official site'}${course.lastVerified ? ` Â· Last checked ${escapeHtml(course.lastVerified)}` : ''}</p>
 
         <div class="skills-tag-wrap">
           ${skillsHtml}
@@ -2267,14 +2370,14 @@ function renderCourses() {
         <div class="card-footer">
           <label class="course-completed-toggle" title="Mark as completed to update your learning progress">
             <input type="checkbox" class="course-checkbox" data-course-id="${course.id}" ${isCompleted ? 'checked' : ''}>
-            <span>${isCompleted ? 'Completed ✓' : 'Mark Complete'}</span>
+            <span>${isCompleted ? 'Completed âœ“' : 'Mark Complete'}</span>
           </label>
           <div class="card-actions">
             <button class="btn btn-outline btn-sm" data-action="view-course-details" data-id="${course.id}">
               Syllabus
             </button>
             ${courseUrl
-              ? `<a href="${escapeHtml(courseUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Official course site ↗</a>`
+              ? `<a href="${escapeHtml(courseUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Official course site â†—</a>`
               : '<span class="btn btn-secondary btn-sm" aria-disabled="true">Check official site</span>'}
           </div>
         </div>
@@ -2360,7 +2463,7 @@ function renderSkillSelectorCloud() {
     const isSelected = state.selectedSkills.some(s => s.toLowerCase() === skill.toLowerCase());
     return `
       <button class="chip ${isSelected ? 'active' : ''}" data-skill="${escapeHtml(skill)}">
-        ${isSelected ? '✓ ' : '+ '}${escapeHtml(skill)}
+        ${isSelected ? 'âœ“ ' : '+ '}${escapeHtml(skill)}
       </button>
     `;
   }).join('');
@@ -2469,13 +2572,13 @@ function renderSkillGapResults() {
         suggestedCoursesHtml = `
           <div style="margin-top: 1rem;">
             <div class="match-col-title" style="color: var(--primary);">
-              💡 Recommended courses to bridge your gap:
+              ðŸ’¡ Recommended courses to bridge your gap:
             </div>
             ${suggestions.map(s => `
               <div class="suggested-course-mini">
                 <div>
                   <strong>${escapeHtml(s.course.name)}</strong>
-                  <span class="text-muted" style="font-size: 0.75rem;">(${escapeHtml(s.course.provider)} • ${escapeHtml(s.course.price)})</span>
+                  <span class="text-muted" style="font-size: 0.75rem;">(${escapeHtml(s.course.provider)} â€¢ ${escapeHtml(s.course.price)})</span>
                 </div>
                 <button class="btn btn-primary btn-sm" data-action="view-course-details" data-id="${s.course.id}">
                   View
@@ -2499,7 +2602,7 @@ function renderSkillGapResults() {
             <div>
               <h3 style="font-size: 1.15rem; margin-bottom: 0.2rem;">${escapeHtml(internship.title)}</h3>
               <div class="text-muted" style="font-size: 0.9rem; font-weight: 600;">
-                ${escapeHtml(internship.company)} • ${escapeHtml(internship.field)} • ${escapeHtml(internship.stipend)}
+                ${escapeHtml(internship.company)} â€¢ ${escapeHtml(internship.field)} â€¢ ${escapeHtml(internship.stipend)}
               </div>
             </div>
           </div>
@@ -2519,15 +2622,15 @@ function renderSkillGapResults() {
         <div class="match-breakdown">
           <div>
             <div class="match-col-title" style="color: var(--success-text);">
-              ✓ Matched Skills (${matched.length})
+              âœ“ Matched Skills (${matched.length})
             </div>
             <div class="skills-tag-wrap" style="margin-bottom: 0;">
-              ${matched.length ? matched.map(m => `<span class="skill-tag matched">✓ ${escapeHtml(m)}</span>`).join('') : '<span class="text-muted" style="font-size: 0.85rem;">None</span>'}
+              ${matched.length ? matched.map(m => `<span class="skill-tag matched">âœ“ ${escapeHtml(m)}</span>`).join('') : '<span class="text-muted" style="font-size: 0.85rem;">None</span>'}
             </div>
           </div>
           <div>
             <div class="match-col-title" style="color: var(--warning-text);">
-              ⚠ Missing Skills to Learn (${missing.length})
+              âš  Missing Skills to Learn (${missing.length})
             </div>
             <div class="skills-tag-wrap" style="margin-bottom: 0;">
               ${missing.length ? missing.map(m => `<span class="skill-tag missing">+ ${escapeHtml(m)}</span>`).join('') : '<span class="text-muted" style="font-size: 0.85rem;">Great job! You have all required skills.</span>'}
@@ -2595,7 +2698,7 @@ function renderTrackerMetrics() {
     </div>
     <div class="metric-box">
       <div class="metric-number" style="color: var(--success);">${offer}</div>
-      <div class="metric-title">Offers Received 🎉</div>
+      <div class="metric-title">Offers Received ðŸŽ‰</div>
     </div>
     <div class="metric-box">
       <div class="metric-number" style="color: var(--secondary);">${responseRate}%</div>
@@ -2697,7 +2800,7 @@ function renderTrackerList() {
             <div>
               <h3 style="font-size: 1.15rem; margin-bottom: 0.2rem;">${escapeHtml(internship.title)}</h3>
               <div class="text-muted" style="font-size: 0.85rem; font-weight: 600;">
-                ${escapeHtml(internship.company)} • ${escapeHtml(internship.location)} • ${escapeHtml(internship.stipend)}
+                ${escapeHtml(internship.company)} â€¢ ${escapeHtml(internship.location)} â€¢ ${escapeHtml(internship.stipend)}
               </div>
             </div>
           </div>
@@ -2709,7 +2812,7 @@ function renderTrackerList() {
               View
             </button>
             <button class="btn btn-danger btn-sm" data-action="delete-app" data-app-id="${escapeHtml(app.id)}" title="Delete application" aria-label="Delete ${escapeHtml(internship.title)}">
-              ✕
+              âœ•
             </button>
           </div>
         </div>
@@ -2869,7 +2972,7 @@ function renderCertificateList(containerId) {
   const container = document.getElementById(containerId);
   if (!container) return;
   if (!state.user && state.authStatus === 'loading') {
-    container.innerHTML = '<p class="text-muted" role="status" aria-busy="true">Checking account status…</p>';
+    container.innerHTML = '<p class="text-muted" role="status" aria-busy="true">Checking account statusâ€¦</p>';
     return;
   }
   if (!state.user) {
@@ -2890,7 +2993,7 @@ function renderCertificateList(containerId) {
         <div><h3>${escapeHtml(certificate.pathTitle)}</h3><p>${escapeHtml(certificate.recipientName || 'Personal details removed')}</p></div>
         <span class="badge ${valid ? 'badge-success' : 'badge-neutral'}">${valid ? 'Valid' : 'Revoked'}</span>
       </div>
-      <p class="text-muted">Issued ${escapeHtml(issueDate)} · ${certificate.score == null ? 'Score removed' : `${escapeHtml(String(certificate.score))}%`} · ${certificate.hours == null ? 'Hours removed' : `${escapeHtml(String(certificate.hours))} hours`}</p>
+      <p class="text-muted">Issued ${escapeHtml(issueDate)} Â· ${certificate.score == null ? 'Score removed' : `${escapeHtml(String(certificate.score))}%`} Â· ${certificate.hours == null ? 'Hours removed' : `${escapeHtml(String(certificate.hours))} hours`}</p>
       <p><a href="${escapeHtml(verifyUrl)}" target="_blank" rel="noopener noreferrer">Certificate ID ${escapeHtml(certificate.certId)}</a></p>
       ${valid ? `<label class="certificate-score-toggle"><input type="checkbox" data-certificate-score="${escapeHtml(certificate.certId)}" ${certificate.showScorePublicly ? 'checked' : ''}> Show score on the public verification page</label>` : ''}
       <div class="card-actions">
@@ -2917,7 +3020,7 @@ function renderVerifyPage() {
 async function verifyCertificate(certId) {
   const result = document.getElementById('certificate-verification-result');
   if (!result) return;
-  result.textContent = 'Checking certificate status…';
+  result.textContent = 'Checking certificate statusâ€¦';
   try {
     const record = await certificateRequest(`/certificates/verify/${encodeURIComponent(certId)}`);
     if (record.status === 'not_found') {
@@ -2927,7 +3030,7 @@ async function verifyCertificate(certId) {
     const issued = record.issuedAt ? new Date(record.issuedAt).toLocaleDateString() : 'Date unavailable';
     const valid = record.status === 'valid';
     result.innerHTML = `<article class="card verification-card">
-      <span class="badge ${valid ? 'badge-success' : 'badge-neutral'}">${valid ? 'Valid' : 'Revoked · not valid'}</span>
+      <span class="badge ${valid ? 'badge-success' : 'badge-neutral'}">${valid ? 'Valid' : 'Revoked Â· not valid'}</span>
       ${record.recipientName ? `<h2>${escapeHtml(record.recipientName)}</h2>` : ''}
       ${record.pathTitle ? `<p>Learning path: <strong>${escapeHtml(record.pathTitle)}</strong></p>` : ''}
       <p>Issued ${escapeHtml(issued)} by ${escapeHtml(record.issuer || 'SkillBridge')}</p>
@@ -2942,13 +3045,13 @@ async function verifyCertificate(certId) {
 async function loadAdminCertificates() {
   const container = document.getElementById('admin-certificates-list');
   if (!container) return;
-  container.textContent = 'Loading certificates…';
+  container.textContent = 'Loading certificatesâ€¦';
   try {
     const records = await certificateRequest('/admin/certificates');
     container.innerHTML = records.length ? records.map(record => `
       <article class="admin-certificate-row">
         <div><strong>${escapeHtml(record.recipientName || 'Personal details removed')}</strong>
-          <span>${escapeHtml(record.pathTitle)} · ${escapeHtml(record.certId)} · ${escapeHtml(record.status)}</span></div>
+          <span>${escapeHtml(record.pathTitle)} Â· ${escapeHtml(record.certId)} Â· ${escapeHtml(record.status)}</span></div>
         ${record.status === 'valid' ? `<button type="button" class="btn btn-ghost btn-sm" data-admin-revoke="${escapeHtml(record.certId)}">Revoke</button>` : ''}
       </article>`).join('') : '<p class="text-muted">No certificates found.</p>';
   } catch (error) {
@@ -3118,7 +3221,7 @@ function renderPathCards(containerId) {
     const quizPassed = state.pathQuizResults[path.id]?.passed === true;
     const progressTotal = requiredItems.length + 1;
     const progressPercent = Math.round(((completedItems.length + (quizPassed ? 1 : 0)) / progressTotal) * 100);
-    const quizLabel = quizPassed ? `Quiz passed · ${state.pathQuizResults[path.id].score}%` : 'Final quiz not passed';
+    const quizLabel = quizPassed ? `Quiz passed Â· ${state.pathQuizResults[path.id].score}%` : 'Final quiz not passed';
     const itemMarkup = path.items.map(item => {
       const done = isPathItemComplete(path, item);
       const name = learningPathItemName(item);
@@ -3127,17 +3230,17 @@ function renderPathCards(containerId) {
           <span>${escapeHtml(name)} <small>Video step</small></span>
           <div class="card-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-path-video-open="${escapeHtml(item.id)}">Open</button>
-            <button type="button" class="btn btn-outline btn-sm" data-path-watch="${escapeHtml(item.id)}">${done ? 'Watched ✓' : 'Mark watched'}</button>
+            <button type="button" class="btn btn-outline btn-sm" data-path-watch="${escapeHtml(item.id)}">${done ? 'Watched âœ“' : 'Mark watched'}</button>
           </div>
         </li>`;
       }
       const course = rawCourses.find(record => record.id === item.id);
       const courseUrl = safeExternalUrl(course?.link);
       return `<li class="learning-path-step ${done ? 'is-complete' : ''}">
-        <span>${escapeHtml(name)} <small>External course · self-declaration only</small></span>
+        <span>${escapeHtml(name)} <small>External course Â· self-declaration only</small></span>
         <div class="card-actions">
           ${courseUrl ? `<a class="btn btn-ghost btn-sm" href="${escapeHtml(courseUrl)}" target="_blank" rel="noopener noreferrer">Open course</a>` : ''}
-          <button type="button" class="btn btn-outline btn-sm" data-course-declare="${escapeHtml(path.id)}" data-course-id="${escapeHtml(item.id)}" ${done ? 'disabled' : ''}>${done ? 'Step recorded ✓' : 'I finished this course'}</button>
+          <button type="button" class="btn btn-outline btn-sm" data-course-declare="${escapeHtml(path.id)}" data-course-id="${escapeHtml(item.id)}" ${done ? 'disabled' : ''}>${done ? 'Step recorded âœ“' : 'I finished this course'}</button>
         </div>
       </li>`;
     }).join('');
@@ -3148,11 +3251,11 @@ function renderPathCards(containerId) {
         <span class="badge badge-neutral">${escapeHtml(path.level)}</span>
       </div>
       <p>${escapeHtml(path.description)}</p>
-      <p class="text-muted">${escapeHtml(String(path.estimatedHours))} estimated hours · ${escapeHtml(String(path.items.length))} steps · ${escapeHtml(String(path.questionCount))} quiz questions</p>
+      <p class="text-muted">${escapeHtml(String(path.estimatedHours))} estimated hours Â· ${escapeHtml(String(path.items.length))} steps Â· ${escapeHtml(String(path.questionCount))} quiz questions</p>
       <div class="progress-bar-track" role="progressbar" aria-label="${escapeHtml(path.title)} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progressPercent}">
         <div class="progress-bar-fill" style="width:${progressPercent}%"></div>
       </div>
-      <p class="learning-path-progress-label" aria-live="polite">${completedItems.length} of ${requiredItems.length} steps complete · ${escapeHtml(quizLabel)}</p>
+      <p class="learning-path-progress-label" aria-live="polite">${completedItems.length} of ${requiredItems.length} steps complete Â· ${escapeHtml(quizLabel)}</p>
       <ul class="learning-path-steps">${itemMarkup}</ul>
       <div class="learning-path-card-footer">
         <span class="text-muted">Passing score: ${escapeHtml(String(path.passMark || DEFAULT_PATH_PASS_MARK))}%</span>
@@ -3279,7 +3382,7 @@ async function startPathQuiz(pathId, triggerElement) {
         <legend>${index + 1}. ${escapeHtml(question.prompt)}</legend>
         ${question.options.map(option => `<label class="quiz-option"><input type="radio" name="question-${escapeHtml(question.id)}" value="${escapeHtml(option.id)}" required><span>${escapeHtml(option.text)}</span></label>`).join('')}
       </fieldset>`).join('');
-    openModal(`<div class="modal-header"><div><h2 id="modal-title">${escapeHtml(path.title)} · Final quiz</h2><p class="text-muted">${attempt.questions.length} questions · Pass mark ${escapeHtml(String(attempt.passMark))}%</p></div><button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close quiz">&times;</button></div>
+    openModal(`<div class="modal-header"><div><h2 id="modal-title">${escapeHtml(path.title)} Â· Final quiz</h2><p class="text-muted">${attempt.questions.length} questions Â· Pass mark ${escapeHtml(String(attempt.passMark))}%</p></div><button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close quiz">&times;</button></div>
       <form id="path-quiz-form" class="modal-body form-stack">
         <p>Question and option order are randomized. Correct answers and explanations appear only after submission.</p>
         ${questionFields}
@@ -3338,7 +3441,7 @@ function renderQuizResult(path, result, triggerElement) {
       <h3>${index + 1}. ${escapeHtml(item.isCorrect ? 'Correct' : 'Review this answer')}</h3>
       <p><strong>Answer:</strong> ${escapeHtml(item.correctAnswer)}</p>
       <p>${escapeHtml(item.explanation)}</p>
-      <p class="text-muted">${item.topicTags.map(escapeHtml).join(' · ')}</p>
+      <p class="text-muted">${item.topicTags.map(escapeHtml).join(' Â· ')}</p>
     </article>`).join('');
   const issueForm = result.passed && state.user ? `<form id="certificate-issue-form" class="certificate-issue-form">
     <label class="form-label" for="certificate-recipient-name">Name on certificate</label>
@@ -3353,7 +3456,7 @@ function renderQuizResult(path, result, triggerElement) {
   </form>` : result.passed
     ? '<div class="certificate-issue-form"><p>Sign in to transfer this server-graded quiz result and issue a certificate.</p><button class="btn btn-primary" type="button" data-quiz-sign-in>Sign in to issue</button></div>'
     : '<p class="text-muted">You can take another attempt when ready. A maximum of 3 attempts is allowed in 24 hours.</p>';
-  openModal(`<div class="modal-header"><div><h2 id="modal-title">${result.passed ? 'Quiz passed' : 'Keep practicing'}</h2><p class="text-muted">${escapeHtml(path.title)} · Score ${escapeHtml(String(result.score))}% · Pass mark ${escapeHtml(String(result.passMark))}%</p></div><button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close results">&times;</button></div>
+  openModal(`<div class="modal-header"><div><h2 id="modal-title">${result.passed ? 'Quiz passed' : 'Keep practicing'}</h2><p class="text-muted">${escapeHtml(path.title)} Â· Score ${escapeHtml(String(result.score))}% Â· Pass mark ${escapeHtml(String(result.passMark))}%</p></div><button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close results">&times;</button></div>
     <div class="modal-body"><p class="${result.passed ? 'badge badge-success' : 'badge badge-neutral'}">${result.passed ? 'Passed' : 'Not passed yet'}</p>
       <h3>Answer explanations</h3>${explanationHtml}${issueForm}</div>`, triggerElement);
   document.getElementById('certificate-issue-form')?.addEventListener('submit', async event => {
@@ -3397,7 +3500,7 @@ function renderProfileSkills() {
   container.innerHTML = skills.map(skill => `
     <span class="chip active">
       ${escapeHtml(skill)}
-      <span class="chip-remove" data-remove-skill="${escapeHtml(skill)}" title="Remove skill">✕</span>
+      <span class="chip-remove" data-remove-skill="${escapeHtml(skill)}" title="Remove skill">âœ•</span>
     </span>
   `).join('');
 
@@ -3428,7 +3531,7 @@ function renderProfileCompletedCoursesList() {
     <div class="suggested-course-mini">
       <div>
         <strong>${escapeHtml(course.name)}</strong>
-        <span class="text-muted" style="font-size: 0.75rem;">(${escapeHtml(course.provider)} • ${escapeHtml(course.duration)})</span>
+        <span class="text-muted" style="font-size: 0.75rem;">(${escapeHtml(course.provider)} â€¢ ${escapeHtml(course.duration)})</span>
       </div>
       <button class="btn btn-outline btn-sm" data-action="uncomplete-course" data-id="${course.id}" title="Remove from completed">
         Remove
@@ -3488,7 +3591,7 @@ function showInternshipDetailModal(internshipId, triggerElement) {
 
   const skillsHtml = skills.map(skill => {
     const isMatched = matchInfo.matched.some(m => m.toLowerCase() === skill.toLowerCase());
-    return `<span class="skill-tag ${isMatched ? 'matched' : ''}">${isMatched ? '✓ ' : ''}${escapeHtml(skill)}</span>`;
+    return `<span class="skill-tag ${isMatched ? 'matched' : ''}">${isMatched ? 'âœ“ ' : ''}${escapeHtml(skill)}</span>`;
   }).join('');
   const renderListSection = (title, items) => Array.isArray(items) && items.length
     ? `<h4 style="margin-bottom: 0.5rem;">${title}</h4>
@@ -3506,7 +3609,7 @@ function showInternshipDetailModal(internshipId, triggerElement) {
         <div>
           <h2 id="modal-title" style="font-size: 1.35rem; margin-bottom: 0.2rem;">${escapeHtml(item.title)}</h2>
           <div class="text-muted" style="font-size: 0.95rem; font-weight: 600;">
-            ${escapeHtml(item.company)} • ${escapeHtml(item.location)}
+            ${escapeHtml(item.company)} â€¢ ${escapeHtml(item.location)}
           </div>
         </div>
       </div>
@@ -3520,7 +3623,7 @@ function showInternshipDetailModal(internshipId, triggerElement) {
         <span class="badge badge-neutral">Stipend: ${escapeHtml(item.stipend)}</span>
         <span class="badge badge-warning">Deadline: ${escapeHtml(item.isDemo ? 'Demo only - no real deadline' : item.deadline || 'Rolling / Check site')}</span>
       </div>
-      <p class="verification-label">${item.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(item) ? `Verified · Last checked ${escapeHtml(item.lastVerified)}` : 'Check official site'}${sourceUrl && !item.isDemo ? ` · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Official source</a>` : ''}</p>
+      <p class="verification-label">${item.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(item) ? `Verified Â· Last checked ${escapeHtml(item.lastVerified)}` : 'Check official site'}${sourceUrl && !item.isDemo ? ` Â· <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Official source</a>` : ''}</p>
 
       <h4 style="margin-bottom: 0.5rem;">About the Role</h4>
       <p style="margin-bottom: 1.25rem;">${escapeHtml(item.description)}</p>
@@ -3541,7 +3644,7 @@ function showInternshipDetailModal(internshipId, triggerElement) {
           <article class="internship-video-recommendation">
             <strong>${escapeHtml(video.title)}</strong>
             <span class="text-muted">${escapeHtml(video.topic)}</span>
-            <a href="${escapeHtml(safeExternalUrl(video.url) || 'https://www.youtube.com/')}" target="_blank" rel="noopener noreferrer">${video.verified === true ? 'Watch on YouTube' : 'Search on YouTube'} ↗</a>
+            <a href="${escapeHtml(safeExternalUrl(video.url) || 'https://www.youtube.com/')}" target="_blank" rel="noopener noreferrer">${video.verified === true ? 'Watch on YouTube' : 'Search on YouTube'} â†—</a>
           </article>`).join('') || '<p class="text-muted">Browse Video Classes for general internship preparation tips.</p>'}
       </div>
     </div>
@@ -3551,7 +3654,7 @@ function showInternshipDetailModal(internshipId, triggerElement) {
         ${isSaved ? 'Remove from Tracker' : 'Bookmark / Track'}
       </button>
       ${applyUrl
-        ? `<button class="btn btn-primary" id="modal-apply-btn" data-id="${escapeHtml(item.id)}">Check official site ↗</button>`
+        ? `<button class="btn btn-primary" id="modal-apply-btn" data-id="${escapeHtml(item.id)}">Check official site â†—</button>`
         : `<span class="btn btn-secondary" aria-disabled="true">${item.isDemo ? 'Demo only - no application link' : 'Check official site'}</span>`}
     </div>
   `;
@@ -3596,7 +3699,7 @@ function showCourseDetailModal(courseId, triggerElement) {
         </div>
         <h2 id="modal-title" style="font-size: 1.35rem; line-height: 1.3;">${escapeHtml(course.name)}</h2>
         <div class="text-muted" style="font-size: 0.9rem; font-weight: 600; margin-top: 0.2rem;">
-          ${escapeHtml(course.provider)} • ${escapeHtml(course.duration)}
+          ${escapeHtml(course.provider)} â€¢ ${escapeHtml(course.duration)}
         </div>
       </div>
       <button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close modal" style="font-size: 1.5rem; line-height: 1;">&times;</button>
@@ -3619,10 +3722,10 @@ function showCourseDetailModal(courseId, triggerElement) {
 
     <div class="modal-footer">
       <button class="btn btn-outline" id="modal-course-complete-btn">
-        ${isCompleted ? 'Mark as In-Progress' : 'Mark as Completed ✓'}
+        ${isCompleted ? 'Mark as In-Progress' : 'Mark as Completed âœ“'}
       </button>
       ${courseUrl
-        ? `<a href="${escapeHtml(courseUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Official course site ↗</a>`
+        ? `<a href="${escapeHtml(courseUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Official course site â†—</a>`
         : '<span class="btn btn-secondary" aria-disabled="true">Check official site</span>'}
     </div>
   `;
@@ -3671,7 +3774,7 @@ function showVideoModal(video, triggerElement) {
       : `<p class="video-search-notice">This entry is a YouTube search link, not a verified video. Choose a result from YouTube; no video is embedded here. ${offlineMessage}</p>`;
   const modalHtml = `
     <div class="modal-header">
-      <div><h2 id="modal-title">${escapeHtml(video.title)}</h2><p class="text-muted">${escapeHtml(video.topic)} · ${escapeHtml(video.language)}</p></div>
+      <div><h2 id="modal-title">${escapeHtml(video.title)}</h2><p class="text-muted">${escapeHtml(video.topic)} Â· ${escapeHtml(video.language)}</p></div>
       <button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
@@ -3679,7 +3782,7 @@ function showVideoModal(video, triggerElement) {
       ${playerContent}
     </div>
     <div class="modal-footer">
-      <a class="btn btn-primary" href="${safeUrl}" target="_blank" rel="noopener noreferrer">${isVerifiedVideo ? 'Watch on YouTube ↗' : 'Search on YouTube ↗'}</a>
+      <a class="btn btn-primary" href="${safeUrl}" target="_blank" rel="noopener noreferrer">${isVerifiedVideo ? 'Watch on YouTube â†—' : 'Search on YouTube â†—'}</a>
       <button class="btn btn-outline" id="modal-video-watched">${state.watchedVideos.includes(video.id) ? 'Mark as not watched' : 'Mark as watched'}</button>
     </div>`;
   openModal(modalHtml, triggerElement);
@@ -3711,7 +3814,7 @@ function renderVideos() {
   const progressLabel = document.getElementById('video-path-progress-label');
   if (progressLabel) {
     progressLabel.textContent = videoLoadStatus === 'loading' && !allVideos.length
-      ? 'Loading classes…'
+      ? 'Loading classesâ€¦'
       : `${progress.completed} of ${progress.total} watched`;
   }
   learningPath.innerHTML = pathVideos.length ? pathVideos.map((video, index) => `
@@ -3739,7 +3842,7 @@ function renderVideos() {
 
   if (videoLoadStatus === 'loading' && !allVideos.length) {
     const count = document.getElementById('video-result-count');
-    if (count) count.textContent = 'Loading video classes…';
+    if (count) count.textContent = 'Loading video classesâ€¦';
     list.setAttribute('aria-busy', 'true');
     list.innerHTML = Array.from({ length: 6 }, (_, index) => `
       <article class="video-class-card video-class-card-skeleton" aria-hidden="true">
@@ -3790,11 +3893,11 @@ function renderVideos() {
         : '<div class="video-thumbnail video-thumbnail-placeholder" aria-hidden="true">YouTube class</div>'}
       <div class="video-class-card-top"><span class="badge badge-primary">${escapeHtml(video.topic || 'Topic')}</span><span class="badge badge-neutral">${escapeHtml(video.level || 'All levels')}</span></div>
       <h2>${escapeHtml(video.title)}</h2><p class="video-class-description">${escapeHtml(video.description || '')}</p>
-      <p class="text-muted">${escapeHtml(video.language || 'Language varies')} · ${escapeHtml(video.durationLabel || 'Varies')} · ${escapeHtml(video.type || 'Video')}</p>
+      <p class="text-muted">${escapeHtml(video.language || 'Language varies')} Â· ${escapeHtml(video.durationLabel || 'Varies')} Â· ${escapeHtml(video.type || 'Video')}</p>
       <div class="video-class-actions">
         <button type="button" class="btn btn-primary btn-sm" data-video-open="${escapeHtml(video.id)}">${video.verified === true && /^[\w-]{11}$/.test(video.videoId || '') ? 'Watch video' : 'Search on YouTube'}</button>
-        <button type="button" class="btn btn-outline btn-sm" data-video-watch="${escapeHtml(video.id)}">${watched ? 'Watched ✓' : 'Mark as watched'}</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-video-save="${escapeHtml(video.id)}">${saved ? 'Saved ✓' : 'Save for later'}</button>
+        <button type="button" class="btn btn-outline btn-sm" data-video-watch="${escapeHtml(video.id)}">${watched ? 'Watched âœ“' : 'Mark as watched'}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-video-save="${escapeHtml(video.id)}">${saved ? 'Saved âœ“' : 'Save for later'}</button>
       </div>
     </article>`;
   }).join('') : `<div class="empty-state"><h3>No classes found</h3><p>${escapeHtml(emptyMessage)}</p></div>`;
@@ -4144,7 +4247,7 @@ function initEventHandlers() {
       const durationLabels = {
         all: 'All durations',
         'under-10': 'Under 10 minutes',
-        '10-30': '10–30 minutes',
+        '10-30': '10â€“30 minutes',
         'over-30': 'Over 30 minutes',
         varies: 'Not listed'
       };

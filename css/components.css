@@ -2216,14 +2216,27 @@ html:has(#global-modal-overlay.open .auth-layout) {
 }
 
 #global-modal-dialog:has(.auth-layout) .auth-form .btn:disabled,
-#global-modal-dialog:has(.auth-layout) .auth-google:disabled {
+#global-modal-dialog:has(.auth-layout) .auth-google:disabled,
+#global-modal-dialog:has(.auth-layout) .auth-form .form-input:disabled,
+#global-modal-dialog:has(.auth-layout) .auth-form .auth-password-toggle:disabled {
   cursor: not-allowed;
   box-shadow: none;
+}
+
+#global-modal-dialog:has(.auth-layout) .auth-form .form-input:disabled {
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border-color: var(--border-color);
+  opacity: 1;
 }
 
 #global-modal-dialog:has(.auth-layout) .auth-google:disabled {
   color: var(--text-secondary);
   background: var(--bg-subtle);
+}
+
+#global-modal-dialog:has(.auth-layout) .auth-config-note[hidden] {
+  display: none;
 }
 
 #global-modal-dialog:has(.auth-layout) #auth-error {

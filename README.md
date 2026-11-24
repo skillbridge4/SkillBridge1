@@ -1,7 +1,7 @@
-# SkillBridge
+﻿# SkillBridge
 
 SkillBridge is a youth skill-development and internship-finder application. The
-frontend is a Vite-served HTML/CSS/JavaScript app, with an Express API and
+frontend is a Vite-served HTML/CSS/JavaScript app with an Express API and
 Supabase Auth/Postgres for accounts and persistence. Bundled JSON under
 `data/seed/` remains the canonical catalog and local fallback.
 
@@ -19,38 +19,97 @@ The web app defaults to `http://localhost:3000`; the API defaults to
 `SKILLBRIDGE_WEB_PORT`, `SKILLBRIDGE_API_PORT`, and
 `SKILLBRIDGE_TEST_WEB_PORT` in the root `.env`.
 
-Create local environment files from the examples:
+Create local environment files from the examples (do not overwrite an existing
+`.env` that already contains your values):
 
 ```powershell
 Copy-Item .env.example .env
 Copy-Item server\.env.example server\.env
 ```
 
-The client reads its `VITE_*` values from the root `.env` (not
-`client\.env.example`). Find the project URL and publishable/anon key in
-Supabase Dashboard → **Project Settings → API**. These values are public client
-configuration; never put the service-role key in the root `.env`, a `VITE_*`
-variable, or browser code.
+The client reads its `VITE_*` values from the root `.env` (`vite.config.js`
+uses `envDir: '.'`). `client/.env.example` is a reference copy only. `VITE_*`
+values are public browser configuration and are embedded in the client bundle at
+build time. Never put the Supabase service-role key, database passwords, or API
+secrets in a `VITE_*` variable or browser code.
 
-| Variable | Location | Purpose |
-| --- | --- | --- |
-| `VITE_SUPABASE_URL` | root `.env` | Supabase project URL |
-| `VITE_SUPABASE_ANON_KEY` | root `.env` | Public publishable/anon key |
-| `VITE_API_BASE_URL` | root `.env` | Optional API origin; leave empty for the Vite `/api` proxy |
-| `VITE_USE_SUPABASE_LOCAL` | root `.env` | Must be `true` to permit local HTTP Supabase URLs |
-| `SUPABASE_URL` | `server/.env` | Supabase project URL used by the API and seeder |
-| `SUPABASE_SERVICE_ROLE_KEY` | `server/.env` | Server-only key for privileged database work |
-| `SUPABASE_LOCAL` | `server/.env` | Must be `true` for the local stack |
-| `PORT` | `server/.env` | API port; defaults to 3001 |
-| `CLIENT_ORIGIN` | `server/.env` | Comma-separated allowed browser origins |
-| `CERT_SIGNING_SECRET` | `server/.env` | Optional certificate signing secret (32+ characters) |
-| `AI_ENABLED`, `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_TIMEOUT_MS` | `server/.env` | Optional server-side AI provider settings |
-| `DATABASE_URL` | `server/.env` | Optional direct database URL; current server uses the Supabase API |
+### Environment variables
 
-When the public Supabase configuration is absent, account actions are disabled
-with a user-friendly message; catalog browsing and guest activity remain
-available. The client logs the missing variable names once. Keep secrets out of
-logs and source control.
+| Variable | Location | Public/secret | Purpose |
+| --- | --- | --- | --- |
+| `VITE_SUPABASE_URL` | root `.env` / Vercel | Public | Supabase project URL. Supabase Dashboard -> Project Settings -> API. Required for account sync/sign-in. |
+| `VITE_SUPABASE_ANON_KEY` | root `.env` / Vercel | Public (browser-safe) | Supabase publishable/anon key. Supabase Dashboard -> Project Settings -> API. Required for account sync/sign-in. |
+| `VITE_API_BASE_URL` | root `.env` / Vercel | Public | Optional API origin for the Express server. Leave empty for the Vite `/api` proxy locally. Do **not** set this to a database connection string. Set only if the Express API is deployed separately. |
+| `VITE_USE_SUPABASE_LOCAL` | root `.env` | Public | Set to `true` only for the local Supabase stack over HTTP (`http://localhost`/`127.0.0.1`). |
+| `SUPABASE_URL` | `server/.env` | Secret/server config | Supabase project URL used by the API and seeder. |
+| `SUPABASE_SERVICE_ROLE_KEY` | `server/.env` | **Secret (server-only)** | Privileged Supabase key for API/seeder/database work. Never expose to the browser. |
+| `SUPABASE_LOCAL` | `server/.env` | Server config | Set to `true` only for the local Supabase stack. |
+| `PORT` | `server/.env` | Server config | API port; defaults to 3001. |
+| `CLIENT_ORIGIN` | `server/.env` | Server config | Comma-separated allowed browser origins for the API. Include production/preview origins when the API is deployed. |
+| `DATABASE_URL` | `server/.env` | **Secret (server-only, optional)** | Direct PostgreSQL URL if needed; the current server uses the Supabase API by default. |
+| `AI_ENABLED`, `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_TIMEOUT_MS` | `server/.env` | **Secret/config (server-only, optional)** | Server-side AI provider settings. Keep keys server-only. |
+| `CERT_SIGNING_SECRET` | `server/.env` | **Secret (server-only, optional)** | Random secret (32+ characters) for signing certificates. |
+
+When the public Supabase configuration is absent or invalid, account actions are
+disabled with a friendly message and guest browsing remains available. The
+client logs missing environment variable names once in the browser console
+(names only, never values).
+
+## Vercel deployment
+
+This repository is configured for a static Vite deployment via `vercel.json`
+(`npm run build`, output `dist`, SPA rewrite to `/index.html`). The Express
+server in `server/` is not deployed as Vercel serverless functions by this
+configuration, so API-dependent server features require a separately deployed API
+and `VITE_API_BASE_URL` set to that API origin.
+
+### Vercel project settings (recommended)
+
+- **Framework Preset:** Vite (or Other; `vercel.json` defines build/output)
+- **Root Directory:** repository root
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Install Command:** `npm install` (default)
+- **Node.js version:** use the project-supported Node LTS version
+- **Environment variables (Production and Preview as needed):**
+  - `VITE_SUPABASE_URL` (public)
+  - `VITE_SUPABASE_ANON_KEY` (public)
+  - `VITE_API_BASE_URL` (public, optional; only for a separately deployed API)
+  - `VITE_USE_SUPABASE_LOCAL` should be unset or `false` in hosted environments
+
+`VITE_*` values are read at **build time**. After adding or changing Vercel
+environment variables, trigger a **Redeploy** so the client bundle is rebuilt
+with the new values.
+
+## Supabase auth and Google sign-in setup
+
+Account sync uses Supabase Auth (email/password and Google OAuth redirect with
+PKCE). In Supabase Dashboard:
+
+1. **Authentication -> Providers -> Google:** enable Google and add the Google
+   OAuth Client ID and Client Secret from Google Cloud Console.
+2. **Google Cloud Console:** add the Supabase callback URL shown on the Google
+   provider settings page as an authorized redirect URI (typically
+   `https://<project-ref>.supabase.co/auth/v1/callback`).
+3. **Authentication -> URL Configuration:**
+   - Set **Site URL** to the deployed app origin, e.g.
+     `https://skill-bridge1-tau.vercel.app`
+   - Add allowed **Redirect URLs** for every origin used for sign-in/password
+     recovery, including:
+     - `http://localhost:3000`
+     - `http://127.0.0.1:3000`
+     - `https://skill-bridge1-tau.vercel.app`
+     - preview URLs if you use Vercel Preview sign-in
+4. **Authentication -> Providers -> Email:** ensure email sign-in is enabled if
+   you want email/password and password reset emails. Configure SMTP/email
+   delivery as required by your Supabase project.
+
+The client uses `signInWithOAuth({ provider: 'google', options: { redirectTo:
+window.location.origin } })`, detects sessions in the URL, handles
+`PASSWORD_RECOVERY`/reset flow, and maps provider errors to friendly messages in
+the UI while logging technical details to the console. Hosted Google sign-in and
+email delivery cannot be fully confirmed without valid Supabase/Google dashboard
+configuration and deployed environment variables.
 
 ## Database setup
 
@@ -70,12 +129,11 @@ npm run supabase:start
 ```
 
 The local API URL and keys are printed by the CLI. Configure the root `.env`
-and `server/.env` with those local values, set
-`VITE_USE_SUPABASE_LOCAL=true` and `SUPABASE_LOCAL=true`, then start SkillBridge
-in another terminal. The test suites only run authenticated integration/RLS
-checks when both local flags, a loopback URL, and the required keys are present.
-Use local credentials for those checks; do not point destructive test cases at
-a hosted project.
+and `server/.env` with those local values, set `VITE_USE_SUPABASE_LOCAL=true`
+and `SUPABASE_LOCAL=true`, then start SkillBridge in another terminal. The test
+suites only run authenticated integration/RLS checks when both local flags, a
+loopback URL, and the required keys are present. Use local credentials for those
+checks; do not point destructive test cases at a hosted project.
 
 Seed from the checked-in JSON source:
 
@@ -89,25 +147,6 @@ The seeder requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in
 a real seed. `--collection=internships` also seeds companies to satisfy the
 foreign key. Never run the non-dry-run command against a project before
 reviewing the target and data.
-
-## Google sign-in setup
-
-In Supabase Dashboard:
-
-1. Open **Authentication → Providers → Google** and enable Google.
-2. Add the Google OAuth Client ID and Client Secret from Google Cloud Console.
-3. In Google Cloud Console, add the Supabase callback URL shown on the Google
-   provider settings page (typically
-   `https://<project-ref>.supabase.co/auth/v1/callback`) as an authorized
-   redirect URI.
-4. In **Authentication → URL Configuration**, set the Site URL to the deployed
-   app origin. Add every development/preview/deployed app origin used for
-   sign-in to Redirect URLs, including `http://localhost:3000/` and
-   `http://127.0.0.1:3000/` when needed.
-
-The client uses a PKCE redirect flow and returns to `/`. Hosted Google login
-cannot be confirmed until provider credentials and allowed redirect URLs are
-configured in the dashboard.
 
 ## Features and data
 
@@ -136,11 +175,13 @@ Supabase users.
 ## Validation
 
 ```powershell
+npm install
 npm run validate:data
 npm run test:search
 npm run test:videos
 npm run test:ai
 npm run test:certificates
+node --test tests/video-utils.test.mjs
 npm run test:e2e
 npm run test:rls
 npm run build

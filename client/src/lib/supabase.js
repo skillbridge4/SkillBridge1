@@ -30,13 +30,18 @@ export function getMissingSupabaseConfig() {
   ];
 }
 
-export function isSupabaseConfigured() {
+export function getSupabaseAvailability() {
   const missing = getMissingSupabaseConfig();
-  if (missing.length && !missingConfigLogged) {
-    console.info(`[Supabase] Account sync is unavailable until ${missing.join(' and ')} are configured.`);
+  const configured = missing.length === 0;
+  if (!configured && !missingConfigLogged) {
+    console.info(`[Auth] Supabase account sync is unavailable. Missing environment variables: ${missing.join(', ')}.`);
     missingConfigLogged = true;
   }
-  return missing.length === 0;
+  return { configured, missing };
+}
+
+export function isSupabaseConfigured() {
+  return getSupabaseAvailability().configured;
 }
 
 const supabaseSdk = isSupabaseConfigured() ? await import('@supabase/supabase-js') : null;
