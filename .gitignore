@@ -5,8 +5,13 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+*.pem
+*.p12
+*.pfx
+*.key
 server/service-account*.json
 **/service-account*.json
+*firebase-adminsdk*.json
 dist/
 build/
 coverage/
