@@ -34,6 +34,7 @@ app.use((request, response, next) => {
   ];
   const configuredOrigins = [...new Set([
     ...defaultOrigins,
+    ...(isProduction ? ['https://skill-bridge1-tau.vercel.app'] : []),
     ...(process.env.CLIENT_ORIGIN || '').split(',').map(value => value.trim()).filter(Boolean)
   ])];
   const origin = request.get('origin');
@@ -84,9 +85,14 @@ app.use((error, _request, response, _next) => {
   });
 });
 
-app.listen(port, () => {
-  console.log(`[server] Listening on http://localhost:${port}`);
-});
+export { app };
+export default app;
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  app.listen(port, () => {
+    console.log(`[server] Listening on http://localhost:${port}`);
+  });
+}
 
 function optionalAuthenticate(request, response, next) {
   if (!request.get('authorization')) {

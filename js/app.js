@@ -252,7 +252,7 @@ function debounce(fn, delay = 250) {
 function adaptInternship(record) {
   const stipend = record.stipendMin == null && record.stipendMax == null
     ? 'Check official site'
-    : `â‚¹${record.stipendMin ?? record.stipendMax}â€“${record.stipendMax ?? record.stipendMin}`;
+    : `\u20b9${record.stipendMin ?? record.stipendMax}\u2013${record.stipendMax ?? record.stipendMin}`;
   const location = [record.city, record.state].filter(Boolean).join(', ') || 'Check official site';
   return {
     ...record,
@@ -426,7 +426,7 @@ function updateAuthPresentation() {
   if (action) {
     action.disabled = state.authStatus === 'loading';
     action.textContent = state.authStatus === 'loading'
-      ? 'Checking sessionâ€¦'
+      ? 'Checking session...'
       : state.user ? 'Sign out' : 'Sign in';
     action.setAttribute('aria-busy', String(state.authStatus === 'loading'));
   }
@@ -1666,7 +1666,7 @@ function createInternshipCardHtml(internship) {
         <div>
           <div class="card-stipend">${escapeHtml(internship.stipend)}</div>
           <div class="card-deadline">Deadline: ${escapeHtml(internship.isDemo ? 'Demo only - no real deadline' : internship.deadline || 'Rolling / Check site')}</div>
-          <div class="verification-label">${internship.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(internship) ? `Verified Â· Last checked ${escapeHtml(internship.lastVerified)}` : 'Check official site'}</div>
+          <div class="verification-label">${internship.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(internship) ? `Verified \u00b7 Last checked ${escapeHtml(internship.lastVerified)}` : 'Check official site'}</div>
         </div>
         <div class="card-actions">
           <button class="btn btn-outline btn-sm" data-action="view-details" data-id="${internship.id}">
@@ -1871,7 +1871,7 @@ function renderActiveFilterChips(filters) {
     ['sort', 'Sort', filters.sort !== 'newest' ? filters.sort : '']
   ].filter(([, , value]) => value);
   container.innerHTML = entries.map(([key, label, value]) =>
-    `<button type="button" class="chip active" data-clear-filter="${key}">${escapeHtml(label)}: ${escapeHtml(value)} Ã—</button>`
+    `<button type="button" class="chip active" data-clear-filter="${key}">${escapeHtml(label)}: ${escapeHtml(value)} \u00d7</button>`
   ).join('');
   container.querySelectorAll('[data-clear-filter]').forEach(button => {
     button.addEventListener('click', () => clearInternshipFilter(button.dataset.clearFilter));
@@ -1962,17 +1962,17 @@ function showCompanyDetailModal(companyId, triggerElement) {
   const links = [
     website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noopener noreferrer">Website</a>` : '',
     careersUrl ? `<a href="${escapeHtml(careersUrl)}" target="_blank" rel="noopener noreferrer">Careers</a>` : ''
-  ].filter(Boolean).join(' Â· ');
+  ].filter(Boolean).join(' \u00b7 ');
   openModal(`
     <div class="modal-header">
       <div>
         <h2 id="modal-title">${escapeHtml(company.name)}</h2>
-        <p class="text-muted">${escapeHtml(company.sector || 'Industry: Check official site')} Â· ${escapeHtml(company.type || 'Type: Check official site')}</p>
+        <p class="text-muted">${escapeHtml(company.sector || 'Industry: Check official site')} \u00b7 ${escapeHtml(company.type || 'Type: Check official site')}</p>
       </div>
       <button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
-      <p class="verification-label">${company.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(company) ? `Verified Â· Last checked ${escapeHtml(company.lastVerified)}` : 'Check official site'}</p>
+      <p class="verification-label">${company.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(company) ? `Verified \u00b7 Last checked ${escapeHtml(company.lastVerified)}` : 'Check official site'}</p>
       <p>${escapeHtml(company.description || 'Description: Check official site')}</p>
       <p class="text-muted">${escapeHtml([company.city, company.state].filter(Boolean).join(', ') || 'Headquarters: Check official site')}</p>
       <p>${links || 'Official website: Check official site'}</p>
@@ -2018,14 +2018,14 @@ function renderCompanies() {
     const officialLinks = [
       website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noopener noreferrer">Website</a>` : '',
       careersUrl ? `<a href="${escapeHtml(careersUrl)}" target="_blank" rel="noopener noreferrer">Careers</a>` : ''
-    ].filter(Boolean).join(' Â· ');
+    ].filter(Boolean).join(' \u00b7 ');
     const programCount = counts.get(company.id) || 0;
     const location = [company.city, company.state].filter(Boolean).join(', ')
       || 'Headquarters: Check official site';
     const verification = company.isDemo
       ? '<span class="badge badge-warning badge-demo">Demo data</span>'
       : hasVerificationEvidence(company)
-        ? `Verified Â· Last checked ${escapeHtml(company.lastVerified)}`
+        ? `Verified \u00b7 Last checked ${escapeHtml(company.lastVerified)}`
         : 'Check official site';
     return `
       <article class="course-card company-card">
@@ -2033,7 +2033,7 @@ function renderCompanies() {
           <div class="company-initials" aria-hidden="true">${escapeHtml(initials)}</div>
           <div>
             <h2 class="course-title">${escapeHtml(company.name)}</h2>
-            <p class="course-provider">${escapeHtml(company.sector || 'Industry: Check official site')} Â· ${escapeHtml(company.type || 'Type: Check official site')}</p>
+            <p class="course-provider">${escapeHtml(company.sector || 'Industry: Check official site')} \u00b7 ${escapeHtml(company.type || 'Type: Check official site')}</p>
           </div>
         </div>
         <p class="card-desc">${escapeHtml(company.description || 'Description: Check official site')}</p>
@@ -2366,10 +2366,10 @@ function renderCourses() {
         </div>
 
         <h3 class="course-title">${escapeHtml(course.name)}</h3>
-        <div class="course-provider">${escapeHtml(course.provider)} â€¢ ${escapeHtml(course.duration)}</div>
+        <div class="course-provider">${escapeHtml(course.provider)} \u2022 ${escapeHtml(course.duration)}</div>
 
         <p class="card-desc">${escapeHtml(course.description)}</p>
-        <p class="verification-label">${course.verified === true ? 'Verified' : 'Check official site'}${course.lastVerified ? ` Â· Last checked ${escapeHtml(course.lastVerified)}` : ''}</p>
+        <p class="verification-label">${course.verified === true ? 'Verified' : 'Check official site'}${course.lastVerified ? ` \u00b7 Last checked ${escapeHtml(course.lastVerified)}` : ''}</p>
 
         <div class="skills-tag-wrap">
           ${skillsHtml}
@@ -2378,14 +2378,14 @@ function renderCourses() {
         <div class="card-footer">
           <label class="course-completed-toggle" title="Mark as completed to update your learning progress">
             <input type="checkbox" class="course-checkbox" data-course-id="${course.id}" ${isCompleted ? 'checked' : ''}>
-            <span>${isCompleted ? 'Completed âœ“' : 'Mark Complete'}</span>
+            <span>${isCompleted ? 'Completed \u2713' : 'Mark Complete'}</span>
           </label>
           <div class="card-actions">
             <button class="btn btn-outline btn-sm" data-action="view-course-details" data-id="${course.id}">
               Syllabus
             </button>
             ${courseUrl
-              ? `<a href="${escapeHtml(courseUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Official course site â†—</a>`
+              ? `<a href="${escapeHtml(courseUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Official course site \u2197</a>`
               : '<span class="btn btn-secondary btn-sm" aria-disabled="true">Check official site</span>'}
           </div>
         </div>
@@ -2471,7 +2471,7 @@ function renderSkillSelectorCloud() {
     const isSelected = state.selectedSkills.some(s => s.toLowerCase() === skill.toLowerCase());
     return `
       <button class="chip ${isSelected ? 'active' : ''}" data-skill="${escapeHtml(skill)}">
-        ${isSelected ? 'âœ“ ' : '+ '}${escapeHtml(skill)}
+        ${isSelected ? '\u2713 ' : '+ '}${escapeHtml(skill)}
       </button>
     `;
   }).join('');
@@ -2586,7 +2586,7 @@ function renderSkillGapResults() {
               <div class="suggested-course-mini">
                 <div>
                   <strong>${escapeHtml(s.course.name)}</strong>
-                  <span class="text-muted" style="font-size: 0.75rem;">(${escapeHtml(s.course.provider)} â€¢ ${escapeHtml(s.course.price)})</span>
+                  <span class="text-muted" style="font-size: 0.75rem;">(${escapeHtml(s.course.provider)} \u2022 ${escapeHtml(s.course.price)})</span>
                 </div>
                 <button class="btn btn-primary btn-sm" data-action="view-course-details" data-id="${s.course.id}">
                   View
@@ -2610,7 +2610,7 @@ function renderSkillGapResults() {
             <div>
               <h3 style="font-size: 1.15rem; margin-bottom: 0.2rem;">${escapeHtml(internship.title)}</h3>
               <div class="text-muted" style="font-size: 0.9rem; font-weight: 600;">
-                ${escapeHtml(internship.company)} â€¢ ${escapeHtml(internship.field)} â€¢ ${escapeHtml(internship.stipend)}
+                ${escapeHtml(internship.company)} \u2022 ${escapeHtml(internship.field)} \u2022 ${escapeHtml(internship.stipend)}
               </div>
             </div>
           </div>
@@ -2630,15 +2630,15 @@ function renderSkillGapResults() {
         <div class="match-breakdown">
           <div>
             <div class="match-col-title" style="color: var(--success-text);">
-              âœ“ Matched Skills (${matched.length})
+              \u2713 Matched Skills (${matched.length})
             </div>
             <div class="skills-tag-wrap" style="margin-bottom: 0;">
-              ${matched.length ? matched.map(m => `<span class="skill-tag matched">âœ“ ${escapeHtml(m)}</span>`).join('') : '<span class="text-muted" style="font-size: 0.85rem;">None</span>'}
+              ${matched.length ? matched.map(m => `<span class="skill-tag matched">\u2713 ${escapeHtml(m)}</span>`).join('') : '<span class="text-muted" style="font-size: 0.85rem;">None</span>'}
             </div>
           </div>
           <div>
             <div class="match-col-title" style="color: var(--warning-text);">
-              âš  Missing Skills to Learn (${missing.length})
+              \u26a0 Missing Skills to Learn (${missing.length})
             </div>
             <div class="skills-tag-wrap" style="margin-bottom: 0;">
               ${missing.length ? missing.map(m => `<span class="skill-tag missing">+ ${escapeHtml(m)}</span>`).join('') : '<span class="text-muted" style="font-size: 0.85rem;">Great job! You have all required skills.</span>'}
@@ -2808,7 +2808,7 @@ function renderTrackerList() {
             <div>
               <h3 style="font-size: 1.15rem; margin-bottom: 0.2rem;">${escapeHtml(internship.title)}</h3>
               <div class="text-muted" style="font-size: 0.85rem; font-weight: 600;">
-                ${escapeHtml(internship.company)} â€¢ ${escapeHtml(internship.location)} â€¢ ${escapeHtml(internship.stipend)}
+                ${escapeHtml(internship.company)} \u2022 ${escapeHtml(internship.location)} \u2022 ${escapeHtml(internship.stipend)}
               </div>
             </div>
           </div>
@@ -2820,7 +2820,7 @@ function renderTrackerList() {
               View
             </button>
             <button class="btn btn-danger btn-sm" data-action="delete-app" data-app-id="${escapeHtml(app.id)}" title="Delete application" aria-label="Delete ${escapeHtml(internship.title)}">
-              âœ•
+              \u2715
             </button>
           </div>
         </div>
@@ -2980,7 +2980,7 @@ function renderCertificateList(containerId) {
   const container = document.getElementById(containerId);
   if (!container) return;
   if (!state.user && state.authStatus === 'loading') {
-    container.innerHTML = '<p class="text-muted" role="status" aria-busy="true">Checking account statusâ€¦</p>';
+    container.innerHTML = '<p class="text-muted" role="status" aria-busy="true">Checking account status...</p>';
     return;
   }
   if (!state.user) {
@@ -3001,7 +3001,7 @@ function renderCertificateList(containerId) {
         <div><h3>${escapeHtml(certificate.pathTitle)}</h3><p>${escapeHtml(certificate.recipientName || 'Personal details removed')}</p></div>
         <span class="badge ${valid ? 'badge-success' : 'badge-neutral'}">${valid ? 'Valid' : 'Revoked'}</span>
       </div>
-      <p class="text-muted">Issued ${escapeHtml(issueDate)} Â· ${certificate.score == null ? 'Score removed' : `${escapeHtml(String(certificate.score))}%`} Â· ${certificate.hours == null ? 'Hours removed' : `${escapeHtml(String(certificate.hours))} hours`}</p>
+      <p class="text-muted">Issued ${escapeHtml(issueDate)} \u00b7 ${certificate.score == null ? 'Score removed' : `${escapeHtml(String(certificate.score))}%`} \u00b7 ${certificate.hours == null ? 'Hours removed' : `${escapeHtml(String(certificate.hours))} hours`}</p>
       <p><a href="${escapeHtml(verifyUrl)}" target="_blank" rel="noopener noreferrer">Certificate ID ${escapeHtml(certificate.certId)}</a></p>
       ${valid ? `<label class="certificate-score-toggle"><input type="checkbox" data-certificate-score="${escapeHtml(certificate.certId)}" ${certificate.showScorePublicly ? 'checked' : ''}> Show score on the public verification page</label>` : ''}
       <div class="card-actions">
@@ -3028,7 +3028,7 @@ function renderVerifyPage() {
 async function verifyCertificate(certId) {
   const result = document.getElementById('certificate-verification-result');
   if (!result) return;
-  result.textContent = 'Checking certificate statusâ€¦';
+  result.textContent = 'Checking certificate status...';
   try {
     const record = await certificateRequest(`/certificates/verify/${encodeURIComponent(certId)}`);
     if (record.status === 'not_found') {
@@ -3038,7 +3038,7 @@ async function verifyCertificate(certId) {
     const issued = record.issuedAt ? new Date(record.issuedAt).toLocaleDateString() : 'Date unavailable';
     const valid = record.status === 'valid';
     result.innerHTML = `<article class="card verification-card">
-      <span class="badge ${valid ? 'badge-success' : 'badge-neutral'}">${valid ? 'Valid' : 'Revoked Â· not valid'}</span>
+      <span class="badge ${valid ? 'badge-success' : 'badge-neutral'}">${valid ? 'Valid' : 'Revoked \u00b7 not valid'}</span>
       ${record.recipientName ? `<h2>${escapeHtml(record.recipientName)}</h2>` : ''}
       ${record.pathTitle ? `<p>Learning path: <strong>${escapeHtml(record.pathTitle)}</strong></p>` : ''}
       <p>Issued ${escapeHtml(issued)} by ${escapeHtml(record.issuer || 'SkillBridge')}</p>
@@ -3053,13 +3053,13 @@ async function verifyCertificate(certId) {
 async function loadAdminCertificates() {
   const container = document.getElementById('admin-certificates-list');
   if (!container) return;
-  container.textContent = 'Loading certificatesâ€¦';
+  container.textContent = 'Loading certificates...';
   try {
     const records = await certificateRequest('/admin/certificates');
     container.innerHTML = records.length ? records.map(record => `
       <article class="admin-certificate-row">
         <div><strong>${escapeHtml(record.recipientName || 'Personal details removed')}</strong>
-          <span>${escapeHtml(record.pathTitle)} Â· ${escapeHtml(record.certId)} Â· ${escapeHtml(record.status)}</span></div>
+          <span>${escapeHtml(record.pathTitle)} \u00b7 ${escapeHtml(record.certId)} \u00b7 ${escapeHtml(record.status)}</span></div>
         ${record.status === 'valid' ? `<button type="button" class="btn btn-ghost btn-sm" data-admin-revoke="${escapeHtml(record.certId)}">Revoke</button>` : ''}
       </article>`).join('') : '<p class="text-muted">No certificates found.</p>';
   } catch (error) {
@@ -3229,7 +3229,7 @@ function renderPathCards(containerId) {
     const quizPassed = state.pathQuizResults[path.id]?.passed === true;
     const progressTotal = requiredItems.length + 1;
     const progressPercent = Math.round(((completedItems.length + (quizPassed ? 1 : 0)) / progressTotal) * 100);
-    const quizLabel = quizPassed ? `Quiz passed Â· ${state.pathQuizResults[path.id].score}%` : 'Final quiz not passed';
+    const quizLabel = quizPassed ? `Quiz passed \u00b7 ${state.pathQuizResults[path.id].score}%` : 'Final quiz not passed';
     const itemMarkup = path.items.map(item => {
       const done = isPathItemComplete(path, item);
       const name = learningPathItemName(item);
@@ -3238,17 +3238,17 @@ function renderPathCards(containerId) {
           <span>${escapeHtml(name)} <small>Video step</small></span>
           <div class="card-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-path-video-open="${escapeHtml(item.id)}">Open</button>
-            <button type="button" class="btn btn-outline btn-sm" data-path-watch="${escapeHtml(item.id)}">${done ? 'Watched âœ“' : 'Mark watched'}</button>
+            <button type="button" class="btn btn-outline btn-sm" data-path-watch="${escapeHtml(item.id)}">${done ? 'Watched \u2713' : 'Mark watched'}</button>
           </div>
         </li>`;
       }
       const course = rawCourses.find(record => record.id === item.id);
       const courseUrl = safeExternalUrl(course?.link);
       return `<li class="learning-path-step ${done ? 'is-complete' : ''}">
-        <span>${escapeHtml(name)} <small>External course Â· self-declaration only</small></span>
+        <span>${escapeHtml(name)} <small>External course \u00b7 self-declaration only</small></span>
         <div class="card-actions">
           ${courseUrl ? `<a class="btn btn-ghost btn-sm" href="${escapeHtml(courseUrl)}" target="_blank" rel="noopener noreferrer">Open course</a>` : ''}
-          <button type="button" class="btn btn-outline btn-sm" data-course-declare="${escapeHtml(path.id)}" data-course-id="${escapeHtml(item.id)}" ${done ? 'disabled' : ''}>${done ? 'Step recorded âœ“' : 'I finished this course'}</button>
+          <button type="button" class="btn btn-outline btn-sm" data-course-declare="${escapeHtml(path.id)}" data-course-id="${escapeHtml(item.id)}" ${done ? 'disabled' : ''}>${done ? 'Step recorded \u2713' : 'I finished this course'}</button>
         </div>
       </li>`;
     }).join('');
@@ -3259,11 +3259,11 @@ function renderPathCards(containerId) {
         <span class="badge badge-neutral">${escapeHtml(path.level)}</span>
       </div>
       <p>${escapeHtml(path.description)}</p>
-      <p class="text-muted">${escapeHtml(String(path.estimatedHours))} estimated hours Â· ${escapeHtml(String(path.items.length))} steps Â· ${escapeHtml(String(path.questionCount))} quiz questions</p>
+      <p class="text-muted">${escapeHtml(String(path.estimatedHours))} estimated hours \u00b7 ${escapeHtml(String(path.items.length))} steps \u00b7 ${escapeHtml(String(path.questionCount))} quiz questions</p>
       <div class="progress-bar-track" role="progressbar" aria-label="${escapeHtml(path.title)} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progressPercent}">
         <div class="progress-bar-fill" style="width:${progressPercent}%"></div>
       </div>
-      <p class="learning-path-progress-label" aria-live="polite">${completedItems.length} of ${requiredItems.length} steps complete Â· ${escapeHtml(quizLabel)}</p>
+      <p class="learning-path-progress-label" aria-live="polite">${completedItems.length} of ${requiredItems.length} steps complete \u00b7 ${escapeHtml(quizLabel)}</p>
       <ul class="learning-path-steps">${itemMarkup}</ul>
       <div class="learning-path-card-footer">
         <span class="text-muted">Passing score: ${escapeHtml(String(path.passMark || DEFAULT_PATH_PASS_MARK))}%</span>
@@ -3390,7 +3390,7 @@ async function startPathQuiz(pathId, triggerElement) {
         <legend>${index + 1}. ${escapeHtml(question.prompt)}</legend>
         ${question.options.map(option => `<label class="quiz-option"><input type="radio" name="question-${escapeHtml(question.id)}" value="${escapeHtml(option.id)}" required><span>${escapeHtml(option.text)}</span></label>`).join('')}
       </fieldset>`).join('');
-    openModal(`<div class="modal-header"><div><h2 id="modal-title">${escapeHtml(path.title)} Â· Final quiz</h2><p class="text-muted">${attempt.questions.length} questions Â· Pass mark ${escapeHtml(String(attempt.passMark))}%</p></div><button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close quiz">&times;</button></div>
+    openModal(`<div class="modal-header"><div><h2 id="modal-title">${escapeHtml(path.title)} \u00b7 Final quiz</h2><p class="text-muted">${attempt.questions.length} questions \u00b7 Pass mark ${escapeHtml(String(attempt.passMark))}%</p></div><button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close quiz">&times;</button></div>
       <form id="path-quiz-form" class="modal-body form-stack">
         <p>Question and option order are randomized. Correct answers and explanations appear only after submission.</p>
         ${questionFields}
@@ -3449,7 +3449,7 @@ function renderQuizResult(path, result, triggerElement) {
       <h3>${index + 1}. ${escapeHtml(item.isCorrect ? 'Correct' : 'Review this answer')}</h3>
       <p><strong>Answer:</strong> ${escapeHtml(item.correctAnswer)}</p>
       <p>${escapeHtml(item.explanation)}</p>
-      <p class="text-muted">${item.topicTags.map(escapeHtml).join(' Â· ')}</p>
+      <p class="text-muted">${item.topicTags.map(escapeHtml).join(' \u00b7 ')}</p>
     </article>`).join('');
   const issueForm = result.passed && state.user ? `<form id="certificate-issue-form" class="certificate-issue-form">
     <label class="form-label" for="certificate-recipient-name">Name on certificate</label>
@@ -3464,7 +3464,7 @@ function renderQuizResult(path, result, triggerElement) {
   </form>` : result.passed
     ? '<div class="certificate-issue-form"><p>Sign in to transfer this server-graded quiz result and issue a certificate.</p><button class="btn btn-primary" type="button" data-quiz-sign-in>Sign in to issue</button></div>'
     : '<p class="text-muted">You can take another attempt when ready. A maximum of 3 attempts is allowed in 24 hours.</p>';
-  openModal(`<div class="modal-header"><div><h2 id="modal-title">${result.passed ? 'Quiz passed' : 'Keep practicing'}</h2><p class="text-muted">${escapeHtml(path.title)} Â· Score ${escapeHtml(String(result.score))}% Â· Pass mark ${escapeHtml(String(result.passMark))}%</p></div><button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close results">&times;</button></div>
+  openModal(`<div class="modal-header"><div><h2 id="modal-title">${result.passed ? 'Quiz passed' : 'Keep practicing'}</h2><p class="text-muted">${escapeHtml(path.title)} \u00b7 Score ${escapeHtml(String(result.score))}% \u00b7 Pass mark ${escapeHtml(String(result.passMark))}%</p></div><button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close results">&times;</button></div>
     <div class="modal-body"><p class="${result.passed ? 'badge badge-success' : 'badge badge-neutral'}">${result.passed ? 'Passed' : 'Not passed yet'}</p>
       <h3>Answer explanations</h3>${explanationHtml}${issueForm}</div>`, triggerElement);
   document.getElementById('certificate-issue-form')?.addEventListener('submit', async event => {
@@ -3508,7 +3508,7 @@ function renderProfileSkills() {
   container.innerHTML = skills.map(skill => `
     <span class="chip active">
       ${escapeHtml(skill)}
-      <span class="chip-remove" data-remove-skill="${escapeHtml(skill)}" title="Remove skill">âœ•</span>
+      <span class="chip-remove" data-remove-skill="${escapeHtml(skill)}" title="Remove skill">\u2715</span>
     </span>
   `).join('');
 
@@ -3539,7 +3539,7 @@ function renderProfileCompletedCoursesList() {
     <div class="suggested-course-mini">
       <div>
         <strong>${escapeHtml(course.name)}</strong>
-        <span class="text-muted" style="font-size: 0.75rem;">(${escapeHtml(course.provider)} â€¢ ${escapeHtml(course.duration)})</span>
+        <span class="text-muted" style="font-size: 0.75rem;">(${escapeHtml(course.provider)} \u2022 ${escapeHtml(course.duration)})</span>
       </div>
       <button class="btn btn-outline btn-sm" data-action="uncomplete-course" data-id="${course.id}" title="Remove from completed">
         Remove
@@ -3599,7 +3599,7 @@ function showInternshipDetailModal(internshipId, triggerElement) {
 
   const skillsHtml = skills.map(skill => {
     const isMatched = matchInfo.matched.some(m => m.toLowerCase() === skill.toLowerCase());
-    return `<span class="skill-tag ${isMatched ? 'matched' : ''}">${isMatched ? 'âœ“ ' : ''}${escapeHtml(skill)}</span>`;
+    return `<span class="skill-tag ${isMatched ? 'matched' : ''}">${isMatched ? '\u2713 ' : ''}${escapeHtml(skill)}</span>`;
   }).join('');
   const renderListSection = (title, items) => Array.isArray(items) && items.length
     ? `<h4 style="margin-bottom: 0.5rem;">${title}</h4>
@@ -3617,7 +3617,7 @@ function showInternshipDetailModal(internshipId, triggerElement) {
         <div>
           <h2 id="modal-title" style="font-size: 1.35rem; margin-bottom: 0.2rem;">${escapeHtml(item.title)}</h2>
           <div class="text-muted" style="font-size: 0.95rem; font-weight: 600;">
-            ${escapeHtml(item.company)} â€¢ ${escapeHtml(item.location)}
+            ${escapeHtml(item.company)} \u2022 ${escapeHtml(item.location)}
           </div>
         </div>
       </div>
@@ -3631,7 +3631,7 @@ function showInternshipDetailModal(internshipId, triggerElement) {
         <span class="badge badge-neutral">Stipend: ${escapeHtml(item.stipend)}</span>
         <span class="badge badge-warning">Deadline: ${escapeHtml(item.isDemo ? 'Demo only - no real deadline' : item.deadline || 'Rolling / Check site')}</span>
       </div>
-      <p class="verification-label">${item.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(item) ? `Verified Â· Last checked ${escapeHtml(item.lastVerified)}` : 'Check official site'}${sourceUrl && !item.isDemo ? ` Â· <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Official source</a>` : ''}</p>
+      <p class="verification-label">${item.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(item) ? `Verified \u00b7 Last checked ${escapeHtml(item.lastVerified)}` : 'Check official site'}${sourceUrl && !item.isDemo ? ` \u00b7 <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Official source</a>` : ''}</p>
 
       <h4 style="margin-bottom: 0.5rem;">About the Role</h4>
       <p style="margin-bottom: 1.25rem;">${escapeHtml(item.description)}</p>
@@ -3652,7 +3652,7 @@ function showInternshipDetailModal(internshipId, triggerElement) {
           <article class="internship-video-recommendation">
             <strong>${escapeHtml(video.title)}</strong>
             <span class="text-muted">${escapeHtml(video.topic)}</span>
-            <a href="${escapeHtml(safeExternalUrl(video.url) || 'https://www.youtube.com/')}" target="_blank" rel="noopener noreferrer">${video.verified === true ? 'Watch on YouTube' : 'Search on YouTube'} â†—</a>
+            <a href="${escapeHtml(safeExternalUrl(video.url) || 'https://www.youtube.com/')}" target="_blank" rel="noopener noreferrer">${video.verified === true ? 'Watch on YouTube' : 'Search on YouTube'} \u2197</a>
           </article>`).join('') || '<p class="text-muted">Browse Video Classes for general internship preparation tips.</p>'}
       </div>
     </div>
@@ -3662,7 +3662,7 @@ function showInternshipDetailModal(internshipId, triggerElement) {
         ${isSaved ? 'Remove from Tracker' : 'Bookmark / Track'}
       </button>
       ${applyUrl
-        ? `<button class="btn btn-primary" id="modal-apply-btn" data-id="${escapeHtml(item.id)}">Check official site â†—</button>`
+        ? `<button class="btn btn-primary" id="modal-apply-btn" data-id="${escapeHtml(item.id)}">Check official site \u2197</button>`
         : `<span class="btn btn-secondary" aria-disabled="true">${item.isDemo ? 'Demo only - no application link' : 'Check official site'}</span>`}
     </div>
   `;
@@ -3707,7 +3707,7 @@ function showCourseDetailModal(courseId, triggerElement) {
         </div>
         <h2 id="modal-title" style="font-size: 1.35rem; line-height: 1.3;">${escapeHtml(course.name)}</h2>
         <div class="text-muted" style="font-size: 0.9rem; font-weight: 600; margin-top: 0.2rem;">
-          ${escapeHtml(course.provider)} â€¢ ${escapeHtml(course.duration)}
+          ${escapeHtml(course.provider)} \u2022 ${escapeHtml(course.duration)}
         </div>
       </div>
       <button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close modal" style="font-size: 1.5rem; line-height: 1;">&times;</button>
@@ -3730,10 +3730,10 @@ function showCourseDetailModal(courseId, triggerElement) {
 
     <div class="modal-footer">
       <button class="btn btn-outline" id="modal-course-complete-btn">
-        ${isCompleted ? 'Mark as In-Progress' : 'Mark as Completed âœ“'}
+        ${isCompleted ? 'Mark as In-Progress' : 'Mark as Completed \u2713'}
       </button>
       ${courseUrl
-        ? `<a href="${escapeHtml(courseUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Official course site â†—</a>`
+        ? `<a href="${escapeHtml(courseUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Official course site \u2197</a>`
         : '<span class="btn btn-secondary" aria-disabled="true">Check official site</span>'}
     </div>
   `;
@@ -3782,7 +3782,7 @@ function showVideoModal(video, triggerElement) {
       : `<p class="video-search-notice">This entry is a YouTube search link, not a verified video. Choose a result from YouTube; no video is embedded here. ${offlineMessage}</p>`;
   const modalHtml = `
     <div class="modal-header">
-      <div><h2 id="modal-title">${escapeHtml(video.title)}</h2><p class="text-muted">${escapeHtml(video.topic)} Â· ${escapeHtml(video.language)}</p></div>
+      <div><h2 id="modal-title">${escapeHtml(video.title)}</h2><p class="text-muted">${escapeHtml(video.topic)} \u00b7 ${escapeHtml(video.language)}</p></div>
       <button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
@@ -3790,7 +3790,7 @@ function showVideoModal(video, triggerElement) {
       ${playerContent}
     </div>
     <div class="modal-footer">
-      <a class="btn btn-primary" href="${safeUrl}" target="_blank" rel="noopener noreferrer">${isVerifiedVideo ? 'Watch on YouTube â†—' : 'Search on YouTube â†—'}</a>
+      <a class="btn btn-primary" href="${safeUrl}" target="_blank" rel="noopener noreferrer">${isVerifiedVideo ? 'Watch on YouTube \u2197' : 'Search on YouTube \u2197'}</a>
       <button class="btn btn-outline" id="modal-video-watched">${state.watchedVideos.includes(video.id) ? 'Mark as not watched' : 'Mark as watched'}</button>
     </div>`;
   openModal(modalHtml, triggerElement);
@@ -3822,7 +3822,7 @@ function renderVideos() {
   const progressLabel = document.getElementById('video-path-progress-label');
   if (progressLabel) {
     progressLabel.textContent = videoLoadStatus === 'loading' && !allVideos.length
-      ? 'Loading classesâ€¦'
+      ? 'Loading classes...'
       : `${progress.completed} of ${progress.total} watched`;
   }
   learningPath.innerHTML = pathVideos.length ? pathVideos.map((video, index) => `
@@ -3850,7 +3850,7 @@ function renderVideos() {
 
   if (videoLoadStatus === 'loading' && !allVideos.length) {
     const count = document.getElementById('video-result-count');
-    if (count) count.textContent = 'Loading video classesâ€¦';
+    if (count) count.textContent = 'Loading video classes...';
     list.setAttribute('aria-busy', 'true');
     list.innerHTML = Array.from({ length: 6 }, (_, index) => `
       <article class="video-class-card video-class-card-skeleton" aria-hidden="true">
@@ -3901,11 +3901,11 @@ function renderVideos() {
         : '<div class="video-thumbnail video-thumbnail-placeholder" aria-hidden="true">YouTube class</div>'}
       <div class="video-class-card-top"><span class="badge badge-primary">${escapeHtml(video.topic || 'Topic')}</span><span class="badge badge-neutral">${escapeHtml(video.level || 'All levels')}</span></div>
       <h2>${escapeHtml(video.title)}</h2><p class="video-class-description">${escapeHtml(video.description || '')}</p>
-      <p class="text-muted">${escapeHtml(video.language || 'Language varies')} Â· ${escapeHtml(video.durationLabel || 'Varies')} Â· ${escapeHtml(video.type || 'Video')}</p>
+      <p class="text-muted">${escapeHtml(video.language || 'Language varies')} \u00b7 ${escapeHtml(video.durationLabel || 'Varies')} \u00b7 ${escapeHtml(video.type || 'Video')}</p>
       <div class="video-class-actions">
         <button type="button" class="btn btn-primary btn-sm" data-video-open="${escapeHtml(video.id)}">${video.verified === true && /^[\w-]{11}$/.test(video.videoId || '') ? 'Watch video' : 'Search on YouTube'}</button>
-        <button type="button" class="btn btn-outline btn-sm" data-video-watch="${escapeHtml(video.id)}">${watched ? 'Watched âœ“' : 'Mark as watched'}</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-video-save="${escapeHtml(video.id)}">${saved ? 'Saved âœ“' : 'Save for later'}</button>
+        <button type="button" class="btn btn-outline btn-sm" data-video-watch="${escapeHtml(video.id)}">${watched ? 'Watched \u2713' : 'Mark as watched'}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-video-save="${escapeHtml(video.id)}">${saved ? 'Saved \u2713' : 'Save for later'}</button>
       </div>
     </article>`;
   }).join('') : `<div class="empty-state"><h3>No classes found</h3><p>${escapeHtml(emptyMessage)}</p></div>`;
@@ -4255,7 +4255,7 @@ function initEventHandlers() {
       const durationLabels = {
         all: 'All durations',
         'under-10': 'Under 10 minutes',
-        '10-30': '10â€“30 minutes',
+        '10-30': '10\u201330 minutes',
         'over-30': 'Over 30 minutes',
         varies: 'Not listed'
       };
