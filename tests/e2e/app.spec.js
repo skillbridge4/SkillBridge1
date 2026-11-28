@@ -62,14 +62,16 @@ test('filters sync to URL and remaining routes and guest login render', async ({
   await page.locator('#btn-clear-filters').click();
   await expect(page).not.toHaveURL(/(?:q|field|state|city|mode|duration|paid|stipend|type|eligibility|verified|deadlineSoon)=/);
   await page.locator('#auth-action-btn').click();
-  if (process.env.VITE_USE_AUTH_EMULATOR === 'true') {
-    await expect(page.locator('.auth-config-note')).toContainText('Sign in to sync your profile');
-    await expect(page.locator('#auth-google')).toBeEnabled();
-  } else {
+  if (!process.env.VITE_SUPABASE_URL || !(
+    process.env.VITE_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY
+  )) {
     await expect(page.locator('.auth-config-note')).toContainText('unavailable right now');
-    await expect(page.locator('.auth-config-note')).not.toContainText('VITE_FIREBASE_API_KEY');
     await expect(page.locator('#auth-google')).toBeDisabled();
     await expect(page.locator('#auth-submit')).toBeDisabled();
+  } else {
+    await expect(page.locator('.auth-config-note')).not.toBeVisible();
+    await expect(page.locator('#auth-google')).toBeEnabled();
+    await expect(page.locator('#auth-submit')).toBeEnabled();
   }
   await page.locator('#auth-guest').click();
   await page.goto('/#tracker');

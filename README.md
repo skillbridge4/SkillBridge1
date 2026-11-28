@@ -194,10 +194,9 @@ that hosted Row Level Security has been verified. Playwright's local Supabase
 auth tests are gated the same way. The regular browser suite still checks
 client-side auth validation and error messages.
 
-## Legacy Firebase files
+## Legacy Firebase archive
 
-Some Firebase files and dependencies remain as migration-era artifacts. They
-are not the active auth/database path; the active services use Supabase. They
-are intentionally retained until the Supabase replacement is applied and
-verified, rather than being moved or deleted prematurely. Do not use legacy
-Firebase scripts to seed or configure the active application.
+Firebase-specific source, configuration, emulator, seed, and test artifacts
+were moved to `_to_delete/firebase/`. They are not imported or used by the
+active application. The active auth, database, storage, and server verification
+paths use Supabase. Do not copy legacy Firebase scripts into active code.

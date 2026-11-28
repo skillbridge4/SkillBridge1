@@ -1,4 +1,4 @@
-const CACHE_NAME = 'skillbridge-vite-v1.6.3';
+const CACHE_NAME = 'skillbridge-vite-v1.7.0';
 const APP_SHELL = ['./', './manifest.json'];
 
 self.addEventListener('install', event => {

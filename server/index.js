@@ -74,9 +74,13 @@ app.use('/api', createSupabaseApiRouter(express, apiDependencies));
 app.use((error, _request, response, _next) => {
   if (response.headersSent) return;
   const status = Number.isInteger(error.status) ? error.status : 500;
+  const code = typeof error.code === 'string'
+    ? error.code
+    : status === 503 ? 'SUPABASE_SERVER_NOT_CONFIGURED' : undefined;
   if (status >= 500) console.error('[API] Request failed.', error);
   response.status(status).json({
-    error: status >= 500 ? 'The request could not be completed.' : error.message
+    ...(code ? { code } : {}),
+    error: status >= 500 && status !== 503 ? 'The request could not be completed.' : error.message
   });
 });
 
@@ -124,6 +128,7 @@ function requireSupabase() {
     return getSupabaseServerClient();
   } catch (error) {
     error.status = 503;
+    error.code = 'SUPABASE_SERVER_NOT_CONFIGURED';
     throw error;
   }
 }

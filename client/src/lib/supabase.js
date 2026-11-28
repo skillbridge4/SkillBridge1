@@ -1,6 +1,7 @@
 const env = import.meta.env || {};
 const localSupabaseEnabled = env.VITE_USE_SUPABASE_LOCAL === 'true';
-const configNames = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY'];
+const configNames = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY or VITE_SUPABASE_PUBLISHABLE_KEY'];
+const anonKey = env.VITE_SUPABASE_ANON_KEY || env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const placeholder = /^(?:change[-_ ]?me|your(?:[-_ ].*)?|placeholder|replace(?:[-_ ].*)?|\$\{.*\})$/i;
 let missingConfigLogged = false;
 
@@ -26,7 +27,7 @@ function isRealKey(value) {
 export function getMissingSupabaseConfig() {
   return [
     ...(isRealUrl(env.VITE_SUPABASE_URL) ? [] : [configNames[0]]),
-    ...(isRealKey(env.VITE_SUPABASE_ANON_KEY) ? [] : [configNames[1]])
+    ...(isRealKey(anonKey) ? [] : [configNames[1]])
   ];
 }
 
@@ -47,7 +48,7 @@ export function isSupabaseConfigured() {
 const supabaseSdk = isSupabaseConfigured() ? await import('@supabase/supabase-js') : null;
 
 export const supabase = supabaseSdk
-  ? supabaseSdk.createClient(env.VITE_SUPABASE_URL.trim(), env.VITE_SUPABASE_ANON_KEY.trim(), {
+  ? supabaseSdk.createClient(env.VITE_SUPABASE_URL.trim(), anonKey.trim(), {
       auth: {
         autoRefreshToken: true,
         detectSessionInUrl: true,

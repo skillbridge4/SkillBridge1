@@ -532,6 +532,14 @@ async function initializeAuth() {
     const redirectResult = await getGoogleRedirectResult();
     redirectError = consumeAuthRedirectError();
     const returnTo = consumeGoogleRedirectReturnTo();
+    if (window.location.pathname === '/auth/callback') {
+      const target = returnTo || '/';
+      const targetUrl = new URL(target, window.location.origin);
+      if (targetUrl.origin === window.location.origin) {
+        window.location.replace(targetUrl.href);
+        return;
+      }
+    }
     if (redirectResult?.user && returnTo) {
       const currentLocation = `${location.pathname}${location.search}${location.hash}`;
       if (returnTo !== currentLocation) {

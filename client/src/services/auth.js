@@ -129,9 +129,11 @@ export async function signInWithGoogle(onRedirect) {
   }
 
   onRedirect?.('Redirecting to Google sign-in…');
+  const callbackUrl = new URL('/auth/callback', window.location.origin);
+  callbackUrl.searchParams.set('return_to', `${window.location.pathname}${window.location.search}${window.location.hash}`);
   const { error } = await requireAuth().signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: window.location.origin }
+    options: { redirectTo: callbackUrl.href }
   });
   if (error) throw error;
   return { redirecting: true };
