@@ -1,4 +1,4 @@
-import { SEARCH_ALIASES, STIPEND_RANGES } from '../constants.js';
+import { ENGINEERING_BRANCHES, SEARCH_ALIASES, STIPEND_RANGES } from '../constants.js';
 
 export function normalizeSearchText(value = '') {
   return String(value)
@@ -39,6 +39,21 @@ function getSearchPhrases(record) {
 function includesValue(values, selected) {
   const list = Array.isArray(values) ? values : values == null ? [] : [values];
   return list.includes(selected);
+}
+
+function canonicalBranchId(value) {
+  const normalized = normalizeSearchText(value);
+  return ENGINEERING_BRANCHES.find(branch =>
+    [branch.id, branch.label, ...branch.aliases].some(alias => normalizeSearchText(alias) === normalized)
+  )?.id || String(value).trim();
+}
+
+export function normalizeBranchFilter(value) {
+  const values = Array.isArray(value) ? value : String(value || '').split(',');
+  return [...new Set(values
+    .map(item => String(item).trim())
+    .filter(item => item && item !== 'all')
+    .map(canonicalBranchId))];
 }
 
 function matchesEligibility(recordValue, selected) {
@@ -97,16 +112,27 @@ function isDeadlineSoon(deadline, now) {
 
 export function filterInternships(records, filters = {}, now = new Date()) {
   const query = filters.q ?? filters.search ?? '';
+  const selectedBranches = normalizeBranchFilter(filters.branch);
+  const companiesById = filters.companiesById;
   return records.filter(record => {
     if (record.isDemo === true && filters.includeDemoData !== true) return false;
     if (record.isIndianCompany !== true || record.needsReview === true) return false;
-    if (!matchesSearch(record, query)) return false;
+    const company = companiesById instanceof Map
+      ? companiesById.get(record.companyId)
+      : companiesById?.[record.companyId];
+    const searchableRecord = {
+      ...record,
+      sector: record.sector ?? company?.sector,
+      ownership: record.ownership ?? company?.ownership,
+      groupName: record.groupName ?? company?.groupName
+    };
+    if (!matchesSearch(searchableRecord, query)) return false;
     if (filters.field && filters.field !== 'all' && record.field !== filters.field) return false;
     if (filters.degree && filters.degree !== 'all'
       && !includesValue(record.degree, filters.degree)) return false;
-    if (filters.branch && filters.branch !== 'all'
-      && !includesValue(record.branches, filters.branch)
-      && !includesValue(record.branches, 'all')) return false;
+    if (selectedBranches.length
+      && !includesValue(record.branches, 'all')
+      && !selectedBranches.some(branch => includesValue(record.branches, branch))) return false;
     if (filters.specialization && filters.specialization !== 'all'
       && !includesValue(record.specializations, filters.specialization)) return false;
     if (filters.studyYear && filters.studyYear !== 'all'
@@ -120,6 +146,10 @@ export function filterInternships(records, filters = {}, now = new Date()) {
       && String(record.durationMonths) !== String(filters.duration)) return false;
     if (filters.companyType && filters.companyType !== 'all'
       && record.companyType !== filters.companyType) return false;
+    if (filters.sector && filters.sector !== 'all'
+      && (record.sector ?? company?.sector) !== filters.sector) return false;
+    if (filters.ownership && filters.ownership !== 'all'
+      && (record.ownership ?? company?.ownership) !== filters.ownership) return false;
     if (filters.eligibility && filters.eligibility !== 'all'
       && !matchesEligibility(record.eligibility, filters.eligibility)) return false;
     if (filters.paid === 'paid' && record.isPaid !== true) return false;

@@ -161,6 +161,10 @@ are also retained in `data/archive/snapshots/`.
 
 - Internship and company directories, search, filters, saved items, and
   applications.
+- Internship filters combine academic eligibility, multi-select engineering
+  branches and aliases, year, program type, company sector/ownership, location,
+  mode, stipend, duration, verification, and deadline; selections are reflected
+  in the URL.
 - Course and video catalogs, user-driven watch progress, learning paths, and
   quizzes.
 - Account profile, email/password registration and sign-in, Google redirect,
@@ -172,6 +176,8 @@ are also retained in `data/archive/snapshots/`.
 
 `data/seed/` is the canonical source for catalog records. Unknown facts should
 remain unknown; verify details at an official source before acting on them.
+`npm run validate:data` reports verified program coverage by engineering branch
+and MBA specialization; the reported counts are not padded with unverified rows.
 Demo records must remain labeled as demo and must not be presented as verified.
 When the Supabase catalog is empty or unavailable, the UI retains the bundled
 catalog and exposes a retry state.

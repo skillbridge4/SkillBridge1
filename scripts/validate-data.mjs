@@ -49,6 +49,7 @@ const requiredInternshipFields = [
 ];
 const companyIds = new Set();
 const internshipIds = new Set();
+const internshipKeys = new Set();
 const courseIds = new Set();
 const videoIds = new Set();
 const companyById = new Map();
@@ -168,6 +169,15 @@ for (const company of companies) {
 for (const internship of internships) {
   validateRequired(internship, requiredInternshipFields, internship.id || 'internship');
   validateId(internship, internshipIds, 'internship');
+  const internshipKey = [
+    internship.companyId,
+    String(internship.title || '').trim().toLowerCase().replace(/\s+/g, ' '),
+    internship.programType || ''
+  ].join('|');
+  if (internshipKeys.has(internshipKey)) {
+    errors.push(`${internship.id}: duplicate company/title/program type`);
+  }
+  internshipKeys.add(internshipKey);
   const company = companyById.get(internship.companyId);
   if (!company) {
     errors.push(`${internship.id}: orphan companyId ${internship.companyId}`);
@@ -231,6 +241,7 @@ for (const internship of internships) {
   }
   if (typeof internship.isDemo !== 'boolean') errors.push(`${internship.id}: isDemo must be a boolean`);
   if (typeof internship.verified !== 'boolean') errors.push(`${internship.id}: verified must be a boolean`);
+  if (!internship.sourceUrl) errors.push(`${internship.id}: sourceUrl is required`);
   if (internship.verified === true && (!internship.sourceUrl || !internship.lastVerified)) {
     errors.push(`${internship.id}: verified record must include sourceUrl and lastVerified`);
   }

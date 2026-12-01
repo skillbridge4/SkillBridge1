@@ -233,8 +233,9 @@
             </div>
 
             <div class="form-group">
-              <label for="filter-branch" class="form-label">Engineering branch</label>
-              <select id="filter-branch" class="form-select"><option value="all">All engineering branches</option></select>
+              <label for="filter-branch" class="form-label">Engineering branches</label>
+              <select id="filter-branch" class="form-select" multiple size="4" aria-describedby="filter-branch-help"></select>
+              <small id="filter-branch-help" class="text-muted">Leave empty for all branches. Use Ctrl/Cmd to select multiple.</small>
             </div>
 
             <div class="form-group">
@@ -315,6 +316,14 @@
               <select id="filter-company-type" class="form-select">
                 <option value="all">All types</option>
               </select>
+            </div>
+            <div class="form-group">
+              <label for="filter-sector" class="form-label">Sector</label>
+              <select id="filter-sector" class="form-select"><option value="all">All sectors</option></select>
+            </div>
+            <div class="form-group">
+              <label for="filter-ownership" class="form-label">Ownership</label>
+              <select id="filter-ownership" class="form-select"><option value="all">All ownership types</option></select>
             </div>
             <div class="form-group">
               <label for="filter-eligibility" class="form-label">Eligibility</label>

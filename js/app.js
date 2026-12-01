@@ -57,7 +57,7 @@ import {
   internshipsService,
   videosService
 } from '../client/src/services/catalog.js';
-import { filterCompanies, filterInternships, sortInternships } from '../client/src/services/search.js';
+import { filterCompanies, filterInternships, normalizeBranchFilter, sortInternships } from '../client/src/services/search.js';
 import {
   deleteCompany,
   deleteInternship,
@@ -1070,6 +1070,7 @@ function showLoginModal({ initialError = '', triggerElement = null, passwordReco
 /* ==========================================================================
    4. STATE MANAGEMENT
    ========================================================================== */
+const initialInternshipParams = new URLSearchParams(window.location.search);
 const state = {
   currentRoute: 'home',
   user: null,
@@ -1087,24 +1088,26 @@ const state = {
   
   // Filters & Sorting for Internships
   internshipFilters: {
-    search: new URLSearchParams(window.location.search).get('q') || '',
-    field: 'All Fields',
-    degree: new URLSearchParams(window.location.search).get('degree') || 'all',
-    branch: new URLSearchParams(window.location.search).get('branch') || 'all',
-    specialization: new URLSearchParams(window.location.search).get('specialization') || 'all',
-    studyYear: new URLSearchParams(window.location.search).get('year') || 'all',
-    programType: new URLSearchParams(window.location.search).get('programType') || 'all',
-    location: 'all',
-    state: 'all',
-    mode: 'all',
-    duration: 'all',
-    compensation: 'all',
-    stipendRange: 'all',
-    companyType: 'all',
-    eligibility: 'all',
-    verifiedOnly: false,
-    deadlineSoon: false,
-    sort: 'newest'
+    search: initialInternshipParams.get('q') || '',
+    field: initialInternshipParams.get('field') || 'All Fields',
+    degree: initialInternshipParams.get('degree') || 'all',
+    branch: normalizeBranchFilter(initialInternshipParams.get('branch')),
+    specialization: initialInternshipParams.get('specialization') || 'all',
+    studyYear: initialInternshipParams.get('year') || 'all',
+    programType: initialInternshipParams.get('programType') || 'all',
+    sector: initialInternshipParams.get('sector') || 'all',
+    ownership: initialInternshipParams.get('ownership') || 'all',
+    location: initialInternshipParams.get('city') || 'all',
+    state: initialInternshipParams.get('state') || 'all',
+    mode: initialInternshipParams.get('mode') || 'all',
+    duration: initialInternshipParams.get('duration') || 'all',
+    compensation: initialInternshipParams.get('paid') || 'all',
+    stipendRange: initialInternshipParams.get('stipend') || 'all',
+    companyType: initialInternshipParams.get('type') || 'all',
+    eligibility: initialInternshipParams.get('eligibility') || 'all',
+    verifiedOnly: initialInternshipParams.get('verified') === 'true',
+    deadlineSoon: initialInternshipParams.get('deadlineSoon') === 'true',
+    sort: initialInternshipParams.get('sort') || 'newest'
   },
   companyFilters: {
     sector: 'all',
@@ -1809,6 +1812,9 @@ function renderInternships() {
     specialization: filters.specialization,
     studyYear: filters.studyYear,
     programType: filters.programType,
+    sector: filters.sector,
+    ownership: filters.ownership,
+    companiesById: new Map(rawCompanies.map(company => [company.id, company])),
     state: filters.state,
     city: filters.location,
     mode: filters.mode,
@@ -1861,10 +1867,12 @@ function syncInternshipFiltersToUrl(filters) {
     q: filters.search,
     field: filters.field === 'All Fields' ? '' : filters.field,
     degree: filters.degree,
-    branch: filters.branch,
+    branch: Array.isArray(filters.branch) ? filters.branch.join(',') : filters.branch,
     specialization: filters.specialization,
     year: filters.studyYear,
     programType: filters.programType,
+    sector: filters.sector,
+    ownership: filters.ownership,
     state: filters.state,
     city: filters.location,
     mode: filters.mode,
@@ -1879,8 +1887,9 @@ function syncInternshipFiltersToUrl(filters) {
     sort: filters.sort === 'newest' ? '' : filters.sort
   };
   for (const [key, value] of Object.entries(values)) {
-    if (!value || value === 'all') params.delete(key);
-    else params.set(key, String(value));
+    const empty = Array.isArray(value) ? value.length === 0 : !value || value === 'all';
+    if (empty) params.delete(key);
+    else params.set(key, Array.isArray(value) ? value.join(',') : String(value));
   }
   const query = params.toString();
   history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
@@ -1893,10 +1902,13 @@ function renderActiveFilterChips(filters) {
     ['search', 'Search', filters.search],
     ['field', 'Field', filters.field !== 'All Fields' ? filters.field : ''],
     ['degree', 'Degree', DEGREES.find(value => value.id === filters.degree)?.label || ''],
-    ['branch', 'Engineering branch', ENGINEERING_BRANCHES.find(value => value.id === filters.branch)?.label || ''],
+    ['branch', 'Engineering branch', normalizeBranchFilter(filters.branch)
+      .map(id => ENGINEERING_BRANCHES.find(value => value.id === id)?.label || id).join(', ')],
     ['specialization', 'MBA specialization', MBA_SPECIALIZATIONS.find(value => value.id === filters.specialization)?.label || ''],
     ['studyYear', 'Year of study', STUDY_YEARS.find(value => value.id === filters.studyYear)?.label || ''],
     ['programType', 'Program type', filters.programType !== 'all' ? filters.programType : ''],
+    ['sector', 'Sector', filters.sector !== 'all' ? filters.sector : ''],
+    ['ownership', 'Ownership', filters.ownership !== 'all' ? filters.ownership : ''],
     ['state', 'State', filters.state !== 'all' ? filters.state : ''],
     ['location', 'City', filters.location !== 'all' ? filters.location : ''],
     ['mode', 'Mode', filters.mode !== 'all' ? filters.mode : ''],
@@ -1923,10 +1935,12 @@ function clearInternshipFilter(key) {
     search: '',
     field: 'All Fields',
     degree: 'all',
-    branch: 'all',
+    branch: [],
     specialization: 'all',
     studyYear: 'all',
     programType: 'all',
+    sector: 'all',
+    ownership: 'all',
     state: 'all',
     location: 'all',
     mode: 'all',
@@ -1955,6 +1969,8 @@ function clearInternshipFilter(key) {
     specialization: 'filter-specialization',
     studyYear: 'filter-study-year',
     programType: 'filter-program-type',
+    sector: 'filter-sector',
+    ownership: 'filter-ownership',
     state: 'filter-state',
     location: 'filter-location',
     mode: 'filter-mode',
@@ -1971,6 +1987,7 @@ function clearInternshipFilter(key) {
   const control = document.getElementById(controls[key]);
   if (control) {
     if (key === 'verifiedOnly' || key === 'deadlineSoon' || key === 'showDemoData') control.checked = false;
+    else if (key === 'branch' && control.multiple) control.selectedIndex = -1;
     else control.value = defaults[key];
   }
   if (key === 'state') {
@@ -2306,10 +2323,14 @@ function resetInternshipFilters() {
     search: '',
     field: 'All Fields',
     degree: 'all',
-    branch: 'all',
+    branch: [],
     specialization: 'all',
     studyYear: 'all',
     programType: 'all',
+    sector: 'all',
+    ownership: 'all',
+    sector: 'all',
+    ownership: 'all',
     location: 'all',
     state: 'all',
     mode: 'all',
@@ -2353,10 +2374,14 @@ function resetInternshipFilters() {
 
   [
     'filter-degree', 'filter-branch', 'filter-specialization', 'filter-study-year',
-    'filter-program-type', 'filter-stipend-range', 'filter-company-type', 'filter-eligibility'
+    'filter-program-type', 'filter-stipend-range', 'filter-company-type', 'filter-sector',
+    'filter-ownership', 'filter-eligibility'
   ].forEach(id => {
     const select = document.getElementById(id);
-    if (select) select.value = 'all';
+    if (select) {
+      if (id === 'filter-branch' && select.multiple) select.selectedIndex = -1;
+      else select.value = 'all';
+    }
   });
   const verifiedSelect = document.getElementById('filter-verified');
   if (verifiedSelect) verifiedSelect.checked = false;
@@ -4438,12 +4463,23 @@ function initEventHandlers() {
     const select = document.getElementById(id);
     if (!select) return;
     select.innerHTML = [
-      `<option value="all">${escapeHtml(label)}</option>`,
+      ...(key === 'branch' && select.multiple
+        ? []
+        : [`<option value="all">${escapeHtml(label)}</option>`]),
       ...options.map(option => `<option value="${escapeHtml(option.id)}">${escapeHtml(option.label)}</option>`)
     ].join('');
-    select.value = state.internshipFilters[key];
+    if (key === 'branch' && select.multiple) {
+      const selectedBranches = normalizeBranchFilter(state.internshipFilters.branch);
+      Array.from(select.options).forEach(option => {
+        option.selected = selectedBranches.includes(option.value);
+      });
+    } else {
+      select.value = state.internshipFilters[key];
+    }
     select.addEventListener('change', event => {
-      state.internshipFilters[key] = event.target.value;
+      state.internshipFilters[key] = key === 'branch' && event.target.multiple
+        ? normalizeBranchFilter(Array.from(event.target.selectedOptions, option => option.value))
+        : event.target.value;
       renderInternships();
     });
   });
@@ -4546,6 +4582,35 @@ function initEventHandlers() {
     filterCompanyType.value = state.internshipFilters.companyType;
     filterCompanyType.addEventListener('change', event => {
       state.internshipFilters.companyType = event.target.value;
+      renderInternships();
+    });
+  }
+
+  const filterSector = document.getElementById('filter-sector');
+  if (filterSector) {
+    const sectors = [...new Set(rawCompanies
+      .filter(company => company.isIndianCompany === true && company.needsReview !== true)
+      .map(company => company.sector).filter(Boolean))].sort();
+    filterSector.innerHTML = [
+      '<option value="all">All sectors</option>',
+      ...sectors.map(sector => `<option value="${escapeHtml(sector)}">${escapeHtml(sector)}</option>`)
+    ].join('');
+    filterSector.value = state.internshipFilters.sector;
+    filterSector.addEventListener('change', event => {
+      state.internshipFilters.sector = event.target.value;
+      renderInternships();
+    });
+  }
+
+  const filterOwnership = document.getElementById('filter-ownership');
+  if (filterOwnership) {
+    filterOwnership.innerHTML = [
+      '<option value="all">All ownership types</option>',
+      ...COMPANY_OWNERSHIPS.map(ownership => `<option value="${escapeHtml(ownership)}">${escapeHtml(ownership)}</option>`)
+    ].join('');
+    filterOwnership.value = state.internshipFilters.ownership;
+    filterOwnership.addEventListener('change', event => {
+      state.internshipFilters.ownership = event.target.value;
       renderInternships();
     });
   }

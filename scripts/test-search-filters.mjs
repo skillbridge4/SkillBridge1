@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { filterCompanies, filterInternships, matchesSearch, normalizeSearchText, sortInternships } from '../client/src/services/search.js';
+import { ENGINEERING_BRANCHES } from '../client/src/constants.js';
+import { filterCompanies, filterInternships, matchesSearch, normalizeBranchFilter, normalizeSearchText, sortInternships } from '../client/src/services/search.js';
 
 const catalog = JSON.parse(await readFile(new URL('../data/seed/internships.json', import.meta.url), 'utf8'));
 const fixtures = [
@@ -206,6 +207,62 @@ test('catalog branch aliases are searchable and filterable', () => {
   assert.ok(matchesSearch(lpsc, 'Computer Science'));
   assert.ok(matchesSearch(lpsc, 'Aerospace'));
   assert.ok(filterInternships(catalog, { branch: 'aerospace-aeronautical' }).some(record => record.id === lpsc.id));
+});
+
+const branchFixtures = ENGINEERING_BRANCHES.map(branch => ({
+  ...fixtures[0],
+  id: `branch-${branch.id}`,
+  branches: [branch.id],
+  searchTokens: [branch.id, branch.label, ...branch.aliases]
+}));
+
+for (const branch of ENGINEERING_BRANCHES) {
+  const recordId = `branch-${branch.id}`;
+  test(`branch filter canonical id: ${branch.id}`, () => {
+    assert.deepEqual(filterInternships(branchFixtures, { branch: branch.id }).map(item => item.id), [recordId]);
+  });
+  for (const alias of branch.aliases.length ? branch.aliases : [branch.label]) {
+    test(`branch filter alias: ${alias}`, () => {
+      assert.deepEqual(filterInternships(branchFixtures, { branch: alias }).map(item => item.id), [recordId]);
+    });
+    test(`branch search alias: ${alias}`, () => {
+      assert.ok(matchesSearch(branchFixtures.find(item => item.id === recordId), alias));
+    });
+  }
+}
+
+test('branch multi-select uses OR within branch and AND with other filters', () => {
+  const selected = filterInternships(branchFixtures, {
+    branch: ['cse', 'mech'],
+    state: 'Tamil Nadu',
+    sector: 'Software',
+    ownership: 'Startup',
+    companiesById: new Map([[fixtures[0].companyId, { sector: 'Software', ownership: 'Startup' }]])
+  });
+  assert.deepEqual(selected.map(item => item.id).sort(), ['branch-computer-science-engineering', 'branch-mechanical']);
+  assert.deepEqual(filterInternships(branchFixtures, { branch: ['cse', 'mech'], state: 'Maharashtra' }), []);
+});
+
+test('all-branches programs match every selected branch', () => {
+  const allBranches = { ...fixtures[0], id: 'all-branches-filter-fixture', branches: ['all'] };
+  assert.ok(filterInternships([allBranches], { branch: ['auto', 'e and tc'] }).length);
+});
+
+test('branch filter values normalize aliases and comma-separated URL values', () => {
+  assert.deepEqual(normalizeBranchFilter('cse,mech,auto'), [
+    'computer-science-engineering', 'mechanical', 'automobile'
+  ]);
+  assert.deepEqual(normalizeBranchFilter(['E&TC', 'chem']), [
+    'electronics-communication', 'chemical'
+  ]);
+});
+
+test('internship sector and ownership filters use linked company metadata', () => {
+  const companyRecord = { sector: 'Research', ownership: 'Research' };
+  const internship = { ...fixtures[0], companyId: 'company-linked' };
+  const companiesById = new Map([['company-linked', companyRecord]]);
+  assert.equal(filterInternships([internship], { companiesById, sector: 'Research' }).length, 1);
+  assert.equal(filterInternships([internship], { companiesById, ownership: 'Government' }).length, 0);
 });
 
 const failed = cases.filter(item => !item.passed);
