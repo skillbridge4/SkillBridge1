@@ -19,10 +19,42 @@ function getSearchPhrases(record) {
     record.field,
     record.city,
     record.state,
+    record.country,
+    record.hqCity,
+    record.hqState,
+    record.ownership,
+    record.groupName,
+    record.eligibility,
+    record.degree || [],
+    record.branches || [],
+    record.specializations || [],
+    record.yearOfStudy || [],
+    record.programType,
     ...(record.skills || []),
     ...(record.searchTokens || [])
   ];
   return normalizeSearchText(fields.filter(Boolean).join(' '));
+}
+
+function includesValue(values, selected) {
+  const list = Array.isArray(values) ? values : values == null ? [] : [values];
+  return list.includes(selected);
+}
+
+function matchesEligibility(recordValue, selected) {
+  const text = normalizeSearchText(recordValue);
+  const words = new Set(text.split(' '));
+  if (!text) return false;
+  if (selected === 'Undergraduate') {
+    return words.has('undergraduate') || words.has('ug') || text.includes('be btech');
+  }
+  if (selected === 'Graduate') {
+    return words.has('graduate') || words.has('postgraduate') || words.has('pg');
+  }
+  if (selected === 'Recent graduate') {
+    return text.includes('recent graduate') || text.includes('recently graduated');
+  }
+  return text === normalizeSearchText(selected) || text.includes(normalizeSearchText(selected));
 }
 
 function queryGroups(search) {
@@ -67,8 +99,20 @@ export function filterInternships(records, filters = {}, now = new Date()) {
   const query = filters.q ?? filters.search ?? '';
   return records.filter(record => {
     if (record.isDemo === true && filters.includeDemoData !== true) return false;
+    if (record.isIndianCompany !== true || record.needsReview === true) return false;
     if (!matchesSearch(record, query)) return false;
     if (filters.field && filters.field !== 'all' && record.field !== filters.field) return false;
+    if (filters.degree && filters.degree !== 'all'
+      && !includesValue(record.degree, filters.degree)) return false;
+    if (filters.branch && filters.branch !== 'all'
+      && !includesValue(record.branches, filters.branch)
+      && !includesValue(record.branches, 'all')) return false;
+    if (filters.specialization && filters.specialization !== 'all'
+      && !includesValue(record.specializations, filters.specialization)) return false;
+    if (filters.studyYear && filters.studyYear !== 'all'
+      && !includesValue(record.yearOfStudy, filters.studyYear)) return false;
+    if (filters.programType && filters.programType !== 'all'
+      && record.programType !== filters.programType) return false;
     if (filters.state && filters.state !== 'all' && record.state !== filters.state) return false;
     if (filters.city && filters.city !== 'all' && record.city !== filters.city) return false;
     if (filters.mode && filters.mode !== 'all' && record.mode !== filters.mode) return false;
@@ -77,7 +121,7 @@ export function filterInternships(records, filters = {}, now = new Date()) {
     if (filters.companyType && filters.companyType !== 'all'
       && record.companyType !== filters.companyType) return false;
     if (filters.eligibility && filters.eligibility !== 'all'
-      && record.eligibility !== filters.eligibility) return false;
+      && !matchesEligibility(record.eligibility, filters.eligibility)) return false;
     if (filters.paid === 'paid' && record.isPaid !== true) return false;
     if (filters.paid === 'unpaid' && record.isPaid !== false) return false;
     if (filters.paid === 'unknown' && record.isPaid != null) return false;
@@ -96,13 +140,17 @@ export function filterCompanies(records, filters = {}, internshipCounts = new Ma
     : internshipCounts[companyId] || 0;
   return records.filter(company => {
     if (company.isDemo === true && filters.includeDemoData !== true) return false;
+    if (company.isIndianCompany !== true || company.needsReview === true) return false;
     const searchableCompany = {
       title: company.name,
       companyName: company.name,
       companyType: company.type,
       field: company.sector,
-      city: company.city,
-      state: company.state,
+      ownership: company.ownership,
+      groupName: company.groupName,
+      city: company.hqCity ?? company.city,
+      state: company.hqState ?? company.state,
+      country: company.country,
       skills: [],
       searchTokens: [
         company.description,
@@ -111,9 +159,12 @@ export function filterCompanies(records, filters = {}, internshipCounts = new Ma
     };
     if (!matchesSearch(searchableCompany, query)) return false;
     if (filters.sector && filters.sector !== 'all' && company.sector !== filters.sector) return false;
+    if (filters.ownership && filters.ownership !== 'all' && company.ownership !== filters.ownership) return false;
     if (filters.type && filters.type !== 'all' && company.type !== filters.type) return false;
-    if (filters.state && filters.state !== 'all' && company.state !== filters.state) return false;
-    if (filters.city && filters.city !== 'all' && company.city !== filters.city) return false;
+    if (filters.state && filters.state !== 'all'
+      && (company.hqState ?? company.state) !== filters.state) return false;
+    if (filters.city && filters.city !== 'all'
+      && (company.hqCity ?? company.city) !== filters.city) return false;
     if (filters.hasInternships === true && countFor(company.id) === 0) return false;
     return true;
   });

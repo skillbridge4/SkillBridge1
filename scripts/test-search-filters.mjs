@@ -4,11 +4,11 @@ import { filterCompanies, filterInternships, matchesSearch, normalizeSearchText,
 
 const catalog = JSON.parse(await readFile(new URL('../data/seed/internships.json', import.meta.url), 'utf8'));
 const fixtures = [
-  { id: 'a', title: 'Machine Learning Engineer Intern', companyName: 'Zoho', field: 'Data & AI', skills: ['Python', 'ML'], city: 'Chennai', state: 'Tamil Nadu', mode: 'Hybrid', durationMonths: 3, stipendMin: 15000, stipendMax: 20000, isPaid: true, companyType: 'Startup', eligibility: 'Undergraduate', verified: true, deadline: '2026-11-14', lastVerified: '2026-11-09', searchTokens: ['machine', 'learning', 'zoho', 'chennai'] },
-  { id: 'b', title: 'Frontend Web Developer', companyName: 'Freshworks', field: 'Software Engineering', skills: ['JavaScript'], city: 'Chennai', state: 'Tamil Nadu', mode: 'Remote', durationMonths: 6, stipendMin: null, stipendMax: null, isPaid: null, companyType: 'Startup', eligibility: 'Any student', verified: false, deadline: null, lastVerified: null, searchTokens: ['frontend', 'web', 'developer', 'freshworks'] },
-  { id: 'c', title: 'Software Development Engineer', companyName: 'TCS', field: 'Software Engineering', skills: ['Java', 'SQL'], city: 'Mumbai', state: 'Maharashtra', mode: 'On-site', durationMonths: 2, stipendMin: 5000, stipendMax: 8000, isPaid: false, companyType: 'MNC', eligibility: 'Graduate', verified: true, deadline: '2026-11-30', lastVerified: '2026-11-08', searchTokens: ['software', 'development', 'engineer', 'tcs', 'mumbai'] },
-  { id: 'd', title: 'Cloud Operations Intern', companyName: 'Cisco India', field: 'Cloud & DevOps', skills: ['Linux'], city: 'Bengaluru', state: 'Karnataka', mode: 'Hybrid', durationMonths: 4, stipendMin: 30000, stipendMax: 40000, isPaid: true, companyType: 'MNC', eligibility: 'Undergraduate', verified: false, deadline: '2026-11-12', lastVerified: '2026-11-10', searchTokens: ['cloud', 'operations', 'cisco', 'bengaluru'] },
-  { id: 'e', title: 'Research Assistant', companyName: 'IISc', field: 'Research', skills: ['Python'], city: 'Bengaluru', state: 'Karnataka', mode: 'On-site', durationMonths: null, stipendMin: 25000, stipendMax: null, isPaid: true, companyType: 'Research', eligibility: 'Graduate', verified: false, deadline: '2026-12-01', lastVerified: '2026-11-05', searchTokens: ['research', 'assistant', 'iisc'] }
+  { id: 'a', title: 'Machine Learning Engineer Intern', companyName: 'Zoho', field: 'Data & AI', degree: ['be-btech'], branches: ['ai-data-science'], specializations: [], yearOfStudy: ['3'], programType: 'Summer internship', isIndianCompany: true, skills: ['Python', 'ML'], city: 'Chennai', state: 'Tamil Nadu', mode: 'Hybrid', durationMonths: 3, stipendMin: 15000, stipendMax: 20000, isPaid: true, companyType: 'Startup', eligibility: 'Undergraduate', verified: true, deadline: '2026-11-14', lastVerified: '2026-11-09', searchTokens: ['machine', 'learning', 'zoho', 'chennai'] },
+  { id: 'b', title: 'Frontend Web Developer', companyName: 'Freshworks', field: 'Software Engineering', degree: ['be-btech'], branches: ['information-technology'], specializations: [], yearOfStudy: ['2'], programType: 'Industrial training', isIndianCompany: true, skills: ['JavaScript'], city: 'Chennai', state: 'Tamil Nadu', mode: 'Remote', durationMonths: 6, stipendMin: null, stipendMax: null, isPaid: null, companyType: 'Startup', eligibility: 'Any student', verified: false, deadline: null, lastVerified: null, searchTokens: ['frontend', 'web', 'developer', 'freshworks'] },
+  { id: 'c', title: 'Software Development Engineer', companyName: 'TCS', field: 'Software Engineering', degree: ['mba-pgdm'], branches: [], specializations: ['finance'], yearOfStudy: ['2'], programType: 'Summer placement', isIndianCompany: true, skills: ['Java', 'SQL'], city: 'Mumbai', state: 'Maharashtra', mode: 'On-site', durationMonths: 2, stipendMin: 5000, stipendMax: 8000, isPaid: false, companyType: 'MNC', eligibility: 'Graduate', verified: true, deadline: '2026-11-30', lastVerified: '2026-11-08', searchTokens: ['software', 'development', 'engineer', 'tcs', 'mumbai'] },
+  { id: 'd', title: 'Cloud Operations Intern', companyName: 'Cisco India', field: 'Cloud & DevOps', degree: ['be-btech'], branches: ['computer-science-engineering'], specializations: [], yearOfStudy: ['4'], programType: 'Research fellowship', isIndianCompany: true, skills: ['Linux'], city: 'Bengaluru', state: 'Karnataka', mode: 'Hybrid', durationMonths: 4, stipendMin: 30000, stipendMax: 40000, isPaid: true, companyType: 'MNC', eligibility: 'Undergraduate', verified: false, deadline: '2026-11-12', lastVerified: '2026-11-10', searchTokens: ['cloud', 'operations', 'cisco', 'bengaluru'] },
+  { id: 'e', title: 'Research Assistant', companyName: 'IISc', field: 'Research', degree: [], branches: ['all'], specializations: [], yearOfStudy: [], programType: null, isIndianCompany: true, skills: ['Python'], city: 'Bengaluru', state: 'Karnataka', mode: 'On-site', durationMonths: null, stipendMin: 25000, stipendMax: null, isPaid: true, companyType: 'Research', eligibility: 'Graduate', verified: false, deadline: '2026-12-01', lastVerified: '2026-11-05', searchTokens: ['research', 'assistant', 'iisc'] }
 ];
 const aliasFixtures = [
   { title: 'Embedded systems intern', field: 'Electronics & Embedded', skills: ['Embedded Systems'] },
@@ -51,6 +51,13 @@ for (const [query, record] of [
 
 const filters = [
   ['field', { field: 'Data & AI' }, ['a']],
+  ['degree', { degree: 'mba-pgdm' }, ['c']],
+  ['engineering branch', { branch: 'information-technology' }, ['b', 'e']],
+  ['all-branches program', { branch: 'mechanical' }, ['e']],
+  ['MBA specialization', { specialization: 'finance' }, ['c']],
+  ['study year', { studyYear: '4' }, ['d']],
+  ['program type', { programType: 'Summer internship' }, ['a']],
+  ['combined academic filters', { degree: 'be-btech', branch: 'ai-data-science', programType: 'Summer internship' }, ['a']],
   ['state', { state: 'Tamil Nadu' }, ['a', 'b']],
   ['city', { city: 'Mumbai' }, ['c']],
   ['mode', { mode: 'Remote' }, ['b']],
@@ -100,11 +107,19 @@ test('demo internships are hidden unless explicitly included', () => {
   assert.equal(filterInternships([...fixtures, demoFixture]).some(item => item.isDemo), false);
   assert.equal(filterInternships([...fixtures, demoFixture], { includeDemoData: true }).length, fixtures.length + 1);
 });
+test('non-Indian and needs-review internships stay out of results', () => {
+  const excluded = [
+    { ...fixtures[0], id: 'foreign', isIndianCompany: false },
+    { ...fixtures[0], id: 'review', needsReview: true }
+  ];
+  assert.deepEqual(filterInternships([...fixtures, ...excluded]).map(item => item.id).sort(), fixtures.map(item => item.id).sort());
+});
 
 const companyFixtures = [
-  { id: 'company-a', name: 'Cedar Works', sector: 'Software', type: 'Startup', city: 'Pune', state: 'Maharashtra', isDemo: false },
-  { id: 'company-b', name: 'Northwind Group', sector: 'Research', type: 'Research', city: 'Bengaluru', state: 'Karnataka', isDemo: false },
-  { id: 'company-demo', name: 'Demo Sample Studio', sector: 'Demo data', type: 'Program', city: null, state: null, isDemo: true }
+  { id: 'company-a', name: 'Cedar Works', sector: 'Software', type: 'Startup', ownership: 'Startup', groupName: 'Cedar Group', city: null, state: null, hqCity: 'Pune', hqState: 'Maharashtra', isIndianCompany: true, isDemo: false },
+  { id: 'company-b', name: 'Northwind Group', sector: 'Research', type: 'Research', city: 'Bengaluru', state: 'Karnataka', isIndianCompany: true, isDemo: false },
+  { id: 'company-demo', name: 'Demo Sample Studio', sector: 'Demo data', type: 'Program', city: null, state: null, isIndianCompany: true, isDemo: true },
+  { id: 'company-review', name: 'Unconfirmed Inc', sector: 'Software', type: 'Startup', isIndianCompany: false, needsReview: true, isDemo: false }
 ];
 const companyCounts = new Map([['company-a', 2], ['company-b', 0], ['company-demo', 1]]);
 const programTitlesByCompany = new Map([['company-a', ['Frontend Development Intern']]]);
@@ -113,11 +128,14 @@ for (const [name, filters, expected] of [
   ['company search', { q: 'cedar' }, ['company-a']],
   ['industry search', { q: 'research' }, ['company-b']],
   ['company type', { type: 'Startup' }, ['company-a']],
+  ['company ownership', { ownership: 'Startup' }, ['company-a']],
+  ['group name search', { q: 'cedar group' }, ['company-a']],
   ['company state and city', { state: 'Maharashtra', city: 'Pune' }, ['company-a']],
   ['companies with internships', { hasInternships: true }, ['company-a']],
   ['company program search', { q: 'frontend' }, ['company-a']],
   ['demo companies hidden', {}, ['company-a', 'company-b']],
-  ['demo companies included', { includeDemoData: true }, ['company-a', 'company-b', 'company-demo']]
+  ['demo companies included', { includeDemoData: true }, ['company-a', 'company-b', 'company-demo']],
+  ['review companies hidden', { includeDemoData: true }, ['company-a', 'company-b', 'company-demo']]
 ]) {
   test(`company filter: ${name}`, () => {
     assert.deepEqual(
@@ -175,11 +193,24 @@ for (const record of catalog) {
   });
 }
 
-for (const [query, expectedId] of [['govt', 'pm-internship-scheme'], ['psu', 'pm-internship-scheme'], ['sde', 'google-summer-of-code']]) {
+for (const [query, expectedId] of [['govt', 'pm-internship-scheme'], ['psu', 'pm-internship-scheme']]) {
   test(`catalog alias ${query}`, () => assert.ok(catalog.some(record => record.id === expectedId && matchesSearch(record, query))));
 }
+test('foreign programs and unauthorized demo records are not active', () => {
+  assert.equal(catalog.some(record => record.id === 'google-summer-of-code' || record.isDemo === true), false);
+});
+
+test('catalog branch aliases are searchable and filterable', () => {
+  const lpsc = catalog.find(record => record.id === 'isro-centre-lpsc-internship');
+  assert.ok(lpsc);
+  assert.ok(matchesSearch(lpsc, 'Computer Science'));
+  assert.ok(matchesSearch(lpsc, 'Aerospace'));
+  assert.ok(filterInternships(catalog, { branch: 'aerospace-aeronautical' }).some(record => record.id === lpsc.id));
+});
 
 const failed = cases.filter(item => !item.passed);
-for (const item of cases) console.log(`${item.passed ? 'PASS' : 'FAIL'} ${item.name}`);
+for (const item of cases) {
+  console.log(`${item.passed ? 'PASS' : 'FAIL'} ${item.name}${item.error ? `: ${item.error.message}` : ''}`);
+}
 console.log(`\n${cases.length - failed.length}/${cases.length} passed; ${failed.length} failed.`);
 if (failed.length) process.exitCode = 1;

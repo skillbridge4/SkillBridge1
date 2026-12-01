@@ -27,18 +27,24 @@ import companiesSeed from '../data/seed/companies.json';
 import videosSeed from '../data/seed/videos.json';
 import {
   CITIES_BY_STATE,
+  COMPANY_OWNERSHIPS,
   COMPANY_TYPES,
   COURSE_CATEGORIES,
   COURSE_LEVELS,
   COURSE_PRICING,
+  DEGREES,
   DURATIONS,
   ELIGIBILITY,
+  ENGINEERING_BRANCHES,
   FIELDS,
   INTERNSHIP_SORTS,
   INDIAN_STATES,
+  MBA_SPECIALIZATIONS,
   MODES,
   PAID_STATUS,
+  PROGRAM_TYPES,
   STIPEND_RANGES,
+  STUDY_YEARS,
   VIDEO_CATEGORIES,
   VIDEO_DURATION_FILTERS,
   LEARNING_PATH_IDS,
@@ -259,7 +265,7 @@ function adaptInternship(record) {
     company: record.companyName,
     location,
     mode: record.mode || 'Check official site',
-    duration: record.durationMonths == null ? 'Check official site' : `${record.durationMonths} Months`,
+    duration: record.durationText || (record.durationMonths == null ? 'Check official site' : `${record.durationMonths} Months`),
     stipend,
     stipendAmount: record.stipendMax ?? record.stipendMin ?? null,
     applyLink: record.applyUrl || null,
@@ -1083,6 +1089,11 @@ const state = {
   internshipFilters: {
     search: new URLSearchParams(window.location.search).get('q') || '',
     field: 'All Fields',
+    degree: new URLSearchParams(window.location.search).get('degree') || 'all',
+    branch: new URLSearchParams(window.location.search).get('branch') || 'all',
+    specialization: new URLSearchParams(window.location.search).get('specialization') || 'all',
+    studyYear: new URLSearchParams(window.location.search).get('year') || 'all',
+    programType: new URLSearchParams(window.location.search).get('programType') || 'all',
     location: 'all',
     state: 'all',
     mode: 'all',
@@ -1098,6 +1109,7 @@ const state = {
   companyFilters: {
     sector: 'all',
     type: 'all',
+    ownership: 'all',
     state: 'all',
     city: 'all',
     hasInternships: false
@@ -1504,7 +1516,11 @@ function renderHome() {
 }
 
 function getVisibleInternships() {
-  return rawInternships.filter(internship => state.showDemoData || internship.isDemo !== true);
+  return rawInternships.filter(internship =>
+    (state.showDemoData || internship.isDemo !== true)
+    && internship.isIndianCompany === true
+    && internship.needsReview !== true
+  );
 }
 
 function syncDemoDataControls() {
@@ -1616,6 +1632,13 @@ function createInternshipCardHtml(internship) {
   const isSaved = isInternshipSaved(internship.id);
   const matchInfo = calculateInternshipMatch(internship.skills, state.selectedSkills);
   const applyUrl = safeExternalUrl(internship.applyLink);
+  const audienceLabels = [
+    ...(internship.degree || []).map(id => DEGREES.find(value => value.id === id)?.label || id),
+    ...((internship.branches || []).includes('all')
+      ? ['All branches']
+      : (internship.branches || []).map(id => ENGINEERING_BRANCHES.find(value => value.id === id)?.label || id)),
+    ...(internship.specializations || []).map(id => MBA_SPECIALIZATIONS.find(value => value.id === id)?.label || id)
+  ];
 
   // Format skills with matched highlighting
   const skillsHtml = internship.skills.map(skill => {
@@ -1654,9 +1677,11 @@ function createInternshipCardHtml(internship) {
         </span>
         <span class="badge ${modeBadgeClass}">${escapeHtml(internship.mode)}</span>
         <span class="badge badge-neutral">${escapeHtml(internship.duration)}</span>
+        ${internship.programType ? `<span class="badge badge-neutral">${escapeHtml(internship.programType)}</span>` : ''}
       </div>
 
       <p class="card-desc">${escapeHtml(internship.description)}</p>
+      ${audienceLabels.length ? `<p class="text-muted">${escapeHtml(audienceLabels.join(' \u00b7 '))}</p>` : ''}
 
       <div class="skills-tag-wrap">
         ${skillsHtml}
@@ -1665,7 +1690,7 @@ function createInternshipCardHtml(internship) {
       <div class="card-footer">
         <div>
           <div class="card-stipend">${escapeHtml(internship.stipend)}</div>
-          <div class="card-deadline">Deadline: ${escapeHtml(internship.isDemo ? 'Demo only - no real deadline' : internship.deadline || 'Rolling / Check site')}</div>
+          <div class="card-deadline">Deadline: ${escapeHtml(internship.isDemo ? 'Demo only - no real deadline' : internship.deadline || 'Check official site')}</div>
           <div class="verification-label">${internship.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(internship) ? `Verified \u00b7 Last checked ${escapeHtml(internship.lastVerified)}` : 'Check official site'}</div>
         </div>
         <div class="card-actions">
@@ -1779,6 +1804,11 @@ function renderInternships() {
   const engineFilters = {
     q: filters.search,
     field: filters.field === 'All Fields' ? 'all' : filters.field,
+    degree: filters.degree,
+    branch: filters.branch,
+    specialization: filters.specialization,
+    studyYear: filters.studyYear,
+    programType: filters.programType,
     state: filters.state,
     city: filters.location,
     mode: filters.mode,
@@ -1830,6 +1860,11 @@ function syncInternshipFiltersToUrl(filters) {
   const values = {
     q: filters.search,
     field: filters.field === 'All Fields' ? '' : filters.field,
+    degree: filters.degree,
+    branch: filters.branch,
+    specialization: filters.specialization,
+    year: filters.studyYear,
+    programType: filters.programType,
     state: filters.state,
     city: filters.location,
     mode: filters.mode,
@@ -1857,6 +1892,11 @@ function renderActiveFilterChips(filters) {
   const entries = [
     ['search', 'Search', filters.search],
     ['field', 'Field', filters.field !== 'All Fields' ? filters.field : ''],
+    ['degree', 'Degree', DEGREES.find(value => value.id === filters.degree)?.label || ''],
+    ['branch', 'Engineering branch', ENGINEERING_BRANCHES.find(value => value.id === filters.branch)?.label || ''],
+    ['specialization', 'MBA specialization', MBA_SPECIALIZATIONS.find(value => value.id === filters.specialization)?.label || ''],
+    ['studyYear', 'Year of study', STUDY_YEARS.find(value => value.id === filters.studyYear)?.label || ''],
+    ['programType', 'Program type', filters.programType !== 'all' ? filters.programType : ''],
     ['state', 'State', filters.state !== 'all' ? filters.state : ''],
     ['location', 'City', filters.location !== 'all' ? filters.location : ''],
     ['mode', 'Mode', filters.mode !== 'all' ? filters.mode : ''],
@@ -1882,6 +1922,11 @@ function clearInternshipFilter(key) {
   const defaults = {
     search: '',
     field: 'All Fields',
+    degree: 'all',
+    branch: 'all',
+    specialization: 'all',
+    studyYear: 'all',
+    programType: 'all',
     state: 'all',
     location: 'all',
     mode: 'all',
@@ -1905,6 +1950,11 @@ function clearInternshipFilter(key) {
   const controls = {
     search: 'internship-search-input',
     field: 'filter-field',
+    degree: 'filter-degree',
+    branch: 'filter-branch',
+    specialization: 'filter-specialization',
+    studyYear: 'filter-study-year',
+    programType: 'filter-program-type',
     state: 'filter-state',
     location: 'filter-location',
     mode: 'filter-mode',
@@ -1959,6 +2009,8 @@ function showCompanyDetailModal(companyId, triggerElement) {
   const programs = programsByCompany.get(companyId) || [];
   const website = safeExternalUrl(company.website);
   const careersUrl = safeExternalUrl(company.careersUrl);
+  const headquarters = [company.hqCity || company.city, company.hqState || company.state].filter(Boolean).join(', ')
+    || 'Check official site';
   const links = [
     website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noopener noreferrer">Website</a>` : '',
     careersUrl ? `<a href="${escapeHtml(careersUrl)}" target="_blank" rel="noopener noreferrer">Careers</a>` : ''
@@ -1967,20 +2019,21 @@ function showCompanyDetailModal(companyId, triggerElement) {
     <div class="modal-header">
       <div>
         <h2 id="modal-title">${escapeHtml(company.name)}</h2>
-        <p class="text-muted">${escapeHtml(company.sector || 'Industry: Check official site')} \u00b7 ${escapeHtml(company.type || 'Type: Check official site')}</p>
+        <p class="text-muted">${escapeHtml(company.sector || 'Industry: Check official site')} \u00b7 ${escapeHtml(company.ownership || company.type || 'Ownership: Check official site')}${company.groupName ? ` \u00b7 ${escapeHtml(company.groupName)}` : ''}</p>
       </div>
       <button class="btn btn-ghost btn-sm" data-close-modal aria-label="Close modal">&times;</button>
     </div>
     <div class="modal-body">
       <p class="verification-label">${company.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(company) ? `Verified \u00b7 Last checked ${escapeHtml(company.lastVerified)}` : 'Check official site'}</p>
       <p>${escapeHtml(company.description || 'Description: Check official site')}</p>
-      <p class="text-muted">${escapeHtml([company.city, company.state].filter(Boolean).join(', ') || 'Headquarters: Check official site')}</p>
+      <p class="text-muted">Headquarters: ${escapeHtml(headquarters)}</p>
+      <p class="text-muted">${escapeHtml(company.ownership || 'Ownership: Check official site')}${company.groupName ? ` \u00b7 ${escapeHtml(company.groupName)}` : ''}</p>
       <p>${links || 'Official website: Check official site'}</p>
       <h3>Internship programs (${programs.length})</h3>
       ${programs.length ? `<ul class="company-program-list">${programs.map(program => `
         <li>
           <button type="button" class="btn btn-ghost btn-sm" data-company-program="${escapeHtml(program.id)}">${escapeHtml(program.title)}</button>
-          <span class="text-muted">${program.isDemo ? 'Demo data - not a real opening' : escapeHtml(program.deadline || 'Rolling / Check site')}</span>
+          <span class="text-muted">${program.isDemo ? 'Demo data - not a real opening' : `Deadline: ${escapeHtml(program.deadline || 'Check official site')}`}</span>
         </li>`).join('')}</ul>` : '<p class="text-muted">No internship programs are currently listed.</p>'}
     </div>
   `, triggerElement);
@@ -2005,7 +2058,10 @@ function renderCompanies() {
     includeDemoData: state.showDemoData,
     programTitlesByCompany: titles
   }, counts);
-  if (countDisplay) countDisplay.textContent = `Showing ${companies.length} of ${rawCompanies.length} organizations`;
+  const activeCompanyCount = rawCompanies.filter(company =>
+    company.isIndianCompany === true && company.needsReview !== true && company.isDemo !== true
+  ).length;
+  if (countDisplay) countDisplay.textContent = `Showing ${companies.length} of ${activeCompanyCount} Indian organizations`;
   if (!companies.length) {
     container.innerHTML = '<div class="empty-state"><h3 class="empty-state-title">No organizations found</h3><p class="empty-state-text">Try changing the search or filters.</p><button class="btn btn-primary" type="button" id="btn-reset-company-filters">Reset filters</button></div>';
     container.querySelector('#btn-reset-company-filters')?.addEventListener('click', resetCompanyFilters);
@@ -2020,7 +2076,7 @@ function renderCompanies() {
       careersUrl ? `<a href="${escapeHtml(careersUrl)}" target="_blank" rel="noopener noreferrer">Careers</a>` : ''
     ].filter(Boolean).join(' \u00b7 ');
     const programCount = counts.get(company.id) || 0;
-    const location = [company.city, company.state].filter(Boolean).join(', ')
+    const location = [company.hqCity || company.city, company.hqState || company.state].filter(Boolean).join(', ')
       || 'Headquarters: Check official site';
     const verification = company.isDemo
       ? '<span class="badge badge-warning badge-demo">Demo data</span>'
@@ -2033,7 +2089,7 @@ function renderCompanies() {
           <div class="company-initials" aria-hidden="true">${escapeHtml(initials)}</div>
           <div>
             <h2 class="course-title">${escapeHtml(company.name)}</h2>
-            <p class="course-provider">${escapeHtml(company.sector || 'Industry: Check official site')} \u00b7 ${escapeHtml(company.type || 'Type: Check official site')}</p>
+            <p class="course-provider">${escapeHtml(company.sector || 'Industry: Check official site')} \u00b7 ${escapeHtml(company.ownership || company.type || 'Ownership: Check official site')}${company.groupName ? ` \u00b7 ${escapeHtml(company.groupName)}` : ''}</p>
           </div>
         </div>
         <p class="card-desc">${escapeHtml(company.description || 'Description: Check official site')}</p>
@@ -2130,8 +2186,9 @@ function updateCompanyCityOptions() {
   if (!citySelect) return;
   const selectedState = state.companyFilters.state;
   const cities = [...new Set(rawCompanies
-    .filter(company => selectedState === 'all' || company.state === selectedState)
-    .map(company => company.city)
+    .filter(company => company.isIndianCompany === true && company.needsReview !== true)
+    .filter(company => selectedState === 'all' || (company.hqState || company.state) === selectedState)
+    .map(company => company.hqCity || company.city)
     .filter(Boolean))].sort();
   citySelect.innerHTML = [
     '<option value="all">All cities</option>',
@@ -2144,7 +2201,9 @@ function updateCompanyCityOptions() {
 function initCompanyFilters() {
   const sectorSelect = document.getElementById('company-sector-filter');
   if (sectorSelect) {
-    const sectors = [...new Set(rawCompanies.map(company => company.sector).filter(Boolean))].sort();
+    const sectors = [...new Set(rawCompanies
+      .filter(company => company.isIndianCompany === true && company.needsReview !== true)
+      .map(company => company.sector).filter(Boolean))].sort();
     sectorSelect.innerHTML = [
       '<option value="all">All industries</option>',
       ...sectors.map(sector => `<option value="${escapeHtml(sector)}">${escapeHtml(sector)}</option>`)
@@ -2169,9 +2228,24 @@ function initCompanyFilters() {
     });
   }
 
+  const ownershipSelect = document.getElementById('company-ownership-filter');
+  if (ownershipSelect) {
+    ownershipSelect.innerHTML = [
+      '<option value="all">All ownership types</option>',
+      ...COMPANY_OWNERSHIPS.map(ownership => `<option value="${escapeHtml(ownership)}">${escapeHtml(ownership)}</option>`)
+    ].join('');
+    ownershipSelect.value = state.companyFilters.ownership;
+    ownershipSelect.addEventListener('change', event => {
+      state.companyFilters.ownership = event.target.value;
+      renderCompanies();
+    });
+  }
+
   const stateSelect = document.getElementById('company-state-filter');
   if (stateSelect) {
-    const states = [...new Set(rawCompanies.map(company => company.state)
+    const states = [...new Set(rawCompanies
+      .filter(company => company.isIndianCompany === true && company.needsReview !== true)
+      .map(company => company.hqState || company.state)
       .filter(value => INDIAN_STATES.includes(value)))].sort();
     stateSelect.innerHTML = [
       '<option value="all">All states</option>',
@@ -2208,13 +2282,14 @@ function resetCompanyFilters() {
   state.companyFilters = {
     sector: 'all',
     type: 'all',
+    ownership: 'all',
     state: 'all',
     city: 'all',
     hasInternships: false
   };
   const search = document.getElementById('company-search-input');
   if (search) search.value = '';
-  ['company-sector-filter', 'company-type-filter', 'company-state-filter']
+  ['company-sector-filter', 'company-type-filter', 'company-ownership-filter', 'company-state-filter']
     .forEach(id => {
       const select = document.getElementById(id);
       if (select) select.value = 'all';
@@ -2230,6 +2305,11 @@ function resetInternshipFilters() {
   state.internshipFilters = {
     search: '',
     field: 'All Fields',
+    degree: 'all',
+    branch: 'all',
+    specialization: 'all',
+    studyYear: 'all',
+    programType: 'all',
     location: 'all',
     state: 'all',
     mode: 'all',
@@ -2271,7 +2351,10 @@ function resetInternshipFilters() {
   const compSelect = document.getElementById('filter-comp');
   if (compSelect) compSelect.value = 'all';
 
-  ['filter-stipend-range', 'filter-company-type', 'filter-eligibility'].forEach(id => {
+  [
+    'filter-degree', 'filter-branch', 'filter-specialization', 'filter-study-year',
+    'filter-program-type', 'filter-stipend-range', 'filter-company-type', 'filter-eligibility'
+  ].forEach(id => {
     const select = document.getElementById(id);
     if (select) select.value = 'all';
   });
@@ -3607,6 +3690,12 @@ function showInternshipDetailModal(internshipId, triggerElement) {
          ${items.map(value => `<li>${escapeHtml(value)}</li>`).join('')}
        </ul>`
     : '';
+  const degreeLabels = (item.degree || []).map(id => DEGREES.find(value => value.id === id)?.label || id);
+  const branchLabels = (item.branches || []).includes('all')
+    ? ['All branches']
+    : (item.branches || []).map(id => ENGINEERING_BRANCHES.find(value => value.id === id)?.label || id);
+  const specializationLabels = (item.specializations || [])
+    .map(id => MBA_SPECIALIZATIONS.find(value => value.id === id)?.label || id);
 
   const modalHtml = `
     <div class="modal-header">
@@ -3629,12 +3718,18 @@ function showInternshipDetailModal(internshipId, triggerElement) {
         <span class="badge badge-success">${escapeHtml(item.mode)}</span>
         <span class="badge badge-primary">${escapeHtml(item.duration)}</span>
         <span class="badge badge-neutral">Stipend: ${escapeHtml(item.stipend)}</span>
-        <span class="badge badge-warning">Deadline: ${escapeHtml(item.isDemo ? 'Demo only - no real deadline' : item.deadline || 'Rolling / Check site')}</span>
+        <span class="badge badge-warning">Deadline: ${escapeHtml(item.isDemo ? 'Demo only - no real deadline' : item.deadline || 'Check official site')}</span>
       </div>
       <p class="verification-label">${item.isDemo ? '<span class="badge badge-warning badge-demo">Demo data</span>' : hasVerificationEvidence(item) ? `Verified \u00b7 Last checked ${escapeHtml(item.lastVerified)}` : 'Check official site'}${sourceUrl && !item.isDemo ? ` \u00b7 <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Official source</a>` : ''}</p>
 
       <h4 style="margin-bottom: 0.5rem;">About the Role</h4>
       <p style="margin-bottom: 1.25rem;">${escapeHtml(item.description)}</p>
+
+      <p><strong>Degree:</strong> ${escapeHtml(degreeLabels.join(', ') || 'Check official site')}</p>
+      <p><strong>Engineering branches:</strong> ${escapeHtml(branchLabels.join(', ') || 'Check official site')}</p>
+      <p><strong>MBA specializations:</strong> ${escapeHtml(specializationLabels.join(', ') || 'Check official site')}</p>
+      <p><strong>Program type:</strong> ${escapeHtml(item.programType || 'Check official site')}</p>
+      <p><strong>Eligibility:</strong> ${escapeHtml(item.eligibility || 'Check official site')}</p>
 
       ${renderListSection('Key Responsibilities', item.responsibilities)}
       ${renderListSection('Requirements', item.requirements)}
@@ -4331,6 +4426,27 @@ function initEventHandlers() {
       renderInternships();
     });
   }
+
+  const academicFilters = [
+    { id: 'filter-degree', key: 'degree', label: 'All degrees', options: DEGREES },
+    { id: 'filter-branch', key: 'branch', label: 'All engineering branches', options: ENGINEERING_BRANCHES },
+    { id: 'filter-specialization', key: 'specialization', label: 'All MBA specializations', options: MBA_SPECIALIZATIONS },
+    { id: 'filter-study-year', key: 'studyYear', label: 'All study years', options: STUDY_YEARS },
+    { id: 'filter-program-type', key: 'programType', label: 'All program types', options: PROGRAM_TYPES.map(label => ({ id: label, label })) }
+  ];
+  academicFilters.forEach(({ id, key, label, options }) => {
+    const select = document.getElementById(id);
+    if (!select) return;
+    select.innerHTML = [
+      `<option value="all">${escapeHtml(label)}</option>`,
+      ...options.map(option => `<option value="${escapeHtml(option.id)}">${escapeHtml(option.label)}</option>`)
+    ].join('');
+    select.value = state.internshipFilters[key];
+    select.addEventListener('change', event => {
+      state.internshipFilters[key] = event.target.value;
+      renderInternships();
+    });
+  });
 
   const filterState = document.getElementById('filter-state');
   const filterLocation = document.getElementById('filter-location');

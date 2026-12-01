@@ -108,6 +108,93 @@ export const STIPEND_RANGES = [
   { id: 'over-25000', label: 'Over ₹25,000', min: 25001, max: null }
 ];
 
+export const DEGREES = [
+  { id: 'be-btech', label: 'B.E/B.Tech', aliases: ['BE', 'B.E.', 'BTech', 'B.Tech', 'Bachelor of Engineering', 'Bachelor of Technology'] },
+  { id: 'mba-pgdm', label: 'MBA/PGDM', aliases: ['MBA', 'PGDM', 'Master of Business Administration'] }
+];
+
+export const COMPANY_OWNERSHIPS = [
+  'Private',
+  'Public Sector',
+  'Government',
+  'Research',
+  'Startup',
+  'Conglomerate group'
+];
+
+export const ENGINEERING_BRANCHES = [
+  { id: 'computer-science-engineering', label: 'Computer Science & Engineering (CSE)', aliases: ['CSE', 'Computer Engineering', 'Computer Science'] },
+  { id: 'information-technology', label: 'Information Technology', aliases: ['IT', 'Information Tech'] },
+  { id: 'ai-data-science', label: 'AI & Data Science', aliases: ['AI', 'AI-DS', 'AIDS', 'Artificial Intelligence', 'Data Science'] },
+  { id: 'cybersecurity', label: 'Cybersecurity', aliases: ['Cyber Security', 'Information Security'] },
+  { id: 'electronics-communication', label: 'Electronics & Communication (ECE)', aliases: ['ECE', 'Electronics and Communication', 'Electronics'] },
+  { id: 'electrical-electronics', label: 'Electrical & Electronics (EEE)', aliases: ['EEE', 'Electrical and Electronics'] },
+  { id: 'electrical', label: 'Electrical', aliases: ['Electrical Engineering', 'EE'] },
+  { id: 'instrumentation-control', label: 'Instrumentation & Control', aliases: ['Instrumentation', 'Control Engineering'] },
+  { id: 'mechanical', label: 'Mechanical', aliases: ['Mechanical Engineering', 'Mech'] },
+  { id: 'automobile', label: 'Automobile', aliases: ['Automotive Engineering', 'Automobile Engineering'] },
+  { id: 'mechatronics-robotics', label: 'Mechatronics & Robotics', aliases: ['Mechatronics', 'Robotics'] },
+  { id: 'production-industrial', label: 'Production/Industrial', aliases: ['Production Engineering', 'Industrial Engineering'] },
+  { id: 'civil', label: 'Civil', aliases: ['Civil Engineering'] },
+  { id: 'structural-construction', label: 'Structural/Construction', aliases: ['Structural Engineering', 'Construction Engineering'] },
+  { id: 'chemical', label: 'Chemical', aliases: ['Chemical Engineering'] },
+  { id: 'petroleum', label: 'Petroleum', aliases: ['Petroleum Engineering'] },
+  { id: 'aerospace-aeronautical', label: 'Aerospace/Aeronautical', aliases: ['Aerospace Engineering', 'Aeronautical Engineering', 'Aero'] },
+  { id: 'marine-naval', label: 'Marine/Naval', aliases: ['Marine Engineering', 'Naval Architecture'] },
+  { id: 'metallurgical-materials', label: 'Metallurgical & Materials', aliases: ['Metallurgy', 'Materials Engineering'] },
+  { id: 'mining', label: 'Mining', aliases: ['Mining Engineering'] },
+  { id: 'biotechnology', label: 'Biotechnology', aliases: ['Biotech'] },
+  { id: 'biomedical', label: 'Biomedical', aliases: ['Biomedical Engineering'] },
+  { id: 'agricultural', label: 'Agricultural', aliases: ['Agricultural Engineering'] },
+  { id: 'food-technology', label: 'Food Technology', aliases: ['Food Tech', 'Food Engineering'] },
+  { id: 'textile', label: 'Textile', aliases: ['Textile Engineering'] },
+  { id: 'environmental', label: 'Environmental', aliases: ['Environmental Engineering'] },
+  { id: 'telecommunication', label: 'Telecommunication', aliases: ['Telecom', 'Telecommunications Engineering'] }
+];
+
+export const MBA_SPECIALIZATIONS = [
+  { id: 'marketing', label: 'Marketing', aliases: ['Brand Management', 'Digital Marketing'] },
+  { id: 'finance', label: 'Finance', aliases: ['Corporate Finance', 'Investment Banking'] },
+  { id: 'banking', label: 'Banking', aliases: ['Banking and Financial Services'] },
+  { id: 'human-resources', label: 'Human Resources', aliases: ['HR', 'Human Resource Management'] },
+  { id: 'operations-supply-chain', label: 'Operations & Supply Chain', aliases: ['Operations', 'Supply Chain', 'Logistics'] },
+  { id: 'business-analytics', label: 'Business Analytics', aliases: ['Analytics', 'Business Data Analytics'] },
+  { id: 'it-systems', label: 'IT/Systems', aliases: ['IT Management', 'Information Systems', 'Systems'] },
+  { id: 'international-business', label: 'International Business', aliases: ['IB', 'Global Business'] },
+  { id: 'entrepreneurship', label: 'Entrepreneurship', aliases: ['Startup Management'] },
+  { id: 'healthcare-hospital-management', label: 'Healthcare/Hospital Management', aliases: ['Healthcare Management', 'Hospital Management', 'Health Administration'] },
+  { id: 'agribusiness', label: 'Agri-business', aliases: ['Agribusiness', 'Agricultural Business'] },
+  { id: 'retail-fmcg', label: 'Retail/FMCG', aliases: ['Retail Management', 'FMCG'] },
+  { id: 'public-policy-rural-management', label: 'Public Policy/Rural Management', aliases: ['Public Policy', 'Rural Management', 'Development Management'] },
+  { id: 'general-management-consulting', label: 'General Management/Consulting', aliases: ['General Management', 'Consulting', 'Strategy'] }
+];
+
+export const PROGRAM_TYPES = [
+  'Summer internship',
+  'Winter internship',
+  'Industrial training',
+  'Apprenticeship/Trainee',
+  'Research fellowship',
+  'Live project',
+  'Summer placement'
+];
+
+export const STUDY_YEARS = [
+  { id: '1', label: 'Year 1' },
+  { id: '2', label: 'Year 2' },
+  { id: '3', label: 'Year 3' },
+  { id: '4', label: 'Year 4' },
+  { id: '5', label: 'Year 5+' }
+];
+
+const ACADEMIC_SEARCH_ALIASES = Object.fromEntries(
+  [...DEGREES, ...ENGINEERING_BRANCHES, ...MBA_SPECIALIZATIONS]
+    .flatMap(({ id, label, aliases }) => [label, ...aliases].map(alias => [
+      alias.toLowerCase(),
+      [id, label, ...aliases]
+    ]))
+);
+
 export const SEARCH_ALIASES = {
   cv: ['resume'],
   resume: ['cv'],
@@ -138,5 +225,6 @@ export const SEARCH_ALIASES = {
   devops: ['cloud devops', 'cloud & devops'],
   hyd: ['hyderabad'],
   pune: ['pune'],
-  ncr: ['noida', 'gurugram', 'delhi']
+  ncr: ['noida', 'gurugram', 'delhi'],
+  ...ACADEMIC_SEARCH_ALIASES
 };
