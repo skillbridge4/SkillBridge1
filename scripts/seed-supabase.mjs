@@ -10,8 +10,12 @@ dotenv.config({ path: resolve(root, 'server/.env') });
 const collectionNames = ['companies', 'internships', 'courses', 'videos', 'paths'];
 const requestedCollection = process.argv.slice(2).find(argument => argument.startsWith('--collection='))?.split('=')[1];
 const dryRun = process.argv.includes('--dry-run');
+const pruneArchived = process.argv.includes('--prune-archived');
 if (requestedCollection && !collectionNames.includes(requestedCollection)) {
   throw new Error(`Unknown collection "${requestedCollection}". Choose ${collectionNames.join(', ')}.`);
+}
+if (pruneArchived && requestedCollection && !['companies', 'internships'].includes(requestedCollection)) {
+  throw new Error('--prune-archived can only be used while seeding companies or internships.');
 }
 
 async function readRecords(name) {
@@ -35,6 +39,13 @@ function mapRecord(name, record) {
       type: record.type ?? null,
       city: record.city ?? null,
       state: record.state ?? null,
+      country: record.country ?? null,
+      hq_city: record.hqCity ?? null,
+      hq_state: record.hqState ?? null,
+      ownership: record.ownership ?? null,
+      group_name: record.groupName ?? null,
+      is_indian_company: record.isIndianCompany === true,
+      needs_review: record.needsReview === true,
       website: record.website ?? null,
       careers_url: record.careersUrl ?? null,
       logo: record.logo ?? null,
@@ -51,6 +62,13 @@ function mapRecord(name, record) {
       title: record.title,
       company_id: record.companyId ?? null,
       company_name: record.companyName || '',
+      degree: record.degree || [],
+      branches: record.branches || [],
+      specializations: record.specializations || [],
+      year_of_study: record.yearOfStudy || [],
+      program_type: record.programType ?? null,
+      duration_text: record.durationText ?? null,
+      is_indian_company: record.isIndianCompany === true,
       field: record.field ?? null,
       skills: record.skills || [],
       city: record.city ?? null,
@@ -148,6 +166,13 @@ for (const name of selected) source.set(name, await readRecords(name));
 
 if (dryRun) {
   const counts = Object.fromEntries([...source].map(([name, records]) => [name, records.length]));
+  if (pruneArchived) {
+    const archive = JSON.parse(await readFile(
+      resolve(root, 'data/archive/catalog-cleanup-2026-12-01.json'), 'utf8'
+    ));
+    counts.archivedInternshipsToPrune = archive.internships.length;
+    counts.archivedCompaniesToPrune = archive.companies.length;
+  }
   if (source.has('paths')) {
     counts.path_items = source.get('paths').reduce((total, path) => total + path.items.length, 0);
     counts.quizzes = source.get('paths').length;
@@ -175,6 +200,22 @@ for (const name of selected) {
   } else {
     sourceCounts[name] = records.length;
     await upsertBatches(client, name, records.map(record => mapRecord(name, record)));
+  }
+}
+
+if (pruneArchived) {
+  const archive = JSON.parse(await readFile(
+    resolve(root, 'data/archive/catalog-cleanup-2026-12-01.json'), 'utf8'
+  ));
+  for (const [table, records] of [
+    ['internships', archive.internships],
+    ['companies', archive.companies]
+  ]) {
+    const ids = records.map(record => record.id);
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const { error } = await client.from(table).delete().in('id', ids.slice(offset, offset + 100));
+      if (error) throw new Error(`Pruning archived ${table} failed: ${error.message}`);
+    }
   }
 }
 
