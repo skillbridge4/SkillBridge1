@@ -114,8 +114,9 @@ configuration and deployed environment variables.
 ## Database setup
 
 The schema and Row Level Security policies are in
-`supabase/migrations/20260702000100_initial_schema.sql`. Apply this migration
-to the intended Supabase project before using account persistence:
+`supabase/migrations/`. Apply all pending migrations, including
+`20261201000100_indian_catalog_filters.sql`, to the intended Supabase project
+before using the expanded catalog:
 
 - With the Supabase CLI, run `npx supabase link --project-ref <project-ref>`
   and then `npx supabase db push`.
@@ -139,14 +140,22 @@ Seed from the checked-in JSON source:
 
 ```powershell
 npm run seed:supabase -- --dry-run
-npm run seed:supabase
+npm run seed:supabase -- --dry-run --prune-archived
+npm run seed:supabase -- --prune-archived
 ```
 
 The seeder requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in
 `server/.env`, upserts stable IDs in batches, and reports database counts after
-a real seed. `--collection=internships` also seeds companies to satisfy the
-foreign key. Never run the non-dry-run command against a project before
-reviewing the target and data.
+a real seed. `--prune-archived` removes only IDs preserved in
+`data/archive/catalog-cleanup-2026-12-01.json` from the active internships and
+companies tables; run its dry-run first. A delete blocked by existing
+application references fails explicitly rather than cascading. `--collection=internships`
+also seeds companies to satisfy the foreign key. Never run the non-dry-run
+command against a project before reviewing the target and data.
+
+Non-Indian and legacy fictional records removed from the active seed are
+preserved with per-record reasons in `data/archive/`; the original source files
+are also retained in `data/archive/snapshots/`.
 
 ## Features and data
 
