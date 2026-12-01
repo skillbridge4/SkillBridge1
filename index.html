@@ -204,69 +204,37 @@
         <div class="section-header">
           <div>
             <h1 id="internships-page-title" class="section-header-title">Internships Directory</h1>
-            <p class="section-header-desc">Explore verified student and youth internships across top tech, product, and design teams</p>
+            <p class="section-header-desc">Find internships from Indian companies and institutions for engineering and MBA students. Check each company's official page before applying.</p>
           </div>
         </div>
 
         <!-- Filter & Search Toolbar -->
-        <div class="filter-toolbar" role="search" aria-label="Filter internships">
-          <div class="filter-top-row">
+        <div class="filter-toolbar internship-filter-toolbar" role="search" aria-label="Filter internships">
+          <div class="filter-top-row filter-primary-grid">
             <div class="filter-search-box search-box">
               <svg class="search-icon" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
               <input type="text" id="internship-search-input" class="search-input" placeholder="Search by role, company name, skill, or keywords..." aria-label="Search internships">
             </div>
-            <button class="btn btn-outline" id="btn-clear-filters">Reset Filters</button>
-          </div>
-
-          <div class="filter-selects-row">
-            <label class="form-group filter-check"><input id="filter-include-demo" type="checkbox"> Include demo data</label>
-            <div class="form-group">
-              <label for="filter-field" class="form-label">Field</label>
-              <select id="filter-field" class="form-select">
-                <!-- Dynamically populated -->
-              </select>
-            </div>
-
             <div class="form-group">
               <label for="filter-degree" class="form-label">Degree</label>
               <select id="filter-degree" class="form-select"><option value="all">All degrees</option></select>
             </div>
-
-            <div class="form-group">
+            <div class="form-group filter-academic-control" id="filter-branch-group">
               <label for="filter-branch" class="form-label">Engineering branches</label>
-              <select id="filter-branch" class="form-select" multiple size="4" aria-describedby="filter-branch-help"></select>
-              <small id="filter-branch-help" class="text-muted">Leave empty for all branches. Use Ctrl/Cmd to select multiple.</small>
+              <div class="multi-select" id="filter-branch-control"></div>
             </div>
-
-            <div class="form-group">
+            <div class="form-group filter-academic-control" id="filter-specialization-group">
               <label for="filter-specialization" class="form-label">MBA specialization</label>
-              <select id="filter-specialization" class="form-select"><option value="all">All MBA specializations</option></select>
+              <div class="multi-select" id="filter-specialization-control"></div>
             </div>
-
-            <div class="form-group">
-              <label for="filter-study-year" class="form-label">Year of study</label>
-              <select id="filter-study-year" class="form-select"><option value="all">All study years</option></select>
-            </div>
-
-            <div class="form-group">
-              <label for="filter-program-type" class="form-label">Program type</label>
-              <select id="filter-program-type" class="form-select"><option value="all">All program types</option></select>
-            </div>
-
             <div class="form-group">
               <label for="filter-state" class="form-label">State</label>
-              <select id="filter-state" class="form-select">
-                <option value="all">All States</option>
-              </select>
+              <select id="filter-state" class="form-select"><option value="all">All States</option></select>
             </div>
-
             <div class="form-group">
               <label for="filter-location" class="form-label">City</label>
-              <select id="filter-location" class="form-select">
-                <option value="all">All Cities</option>
-              </select>
+              <select id="filter-location" class="form-select"><option value="all">All Cities</option></select>
             </div>
-
             <div class="form-group">
               <label for="filter-mode" class="form-label">Work Mode</label>
               <select id="filter-mode" class="form-select">
@@ -276,33 +244,6 @@
                 <option value="on-site">On-site</option>
               </select>
             </div>
-
-            <div class="form-group">
-              <label for="filter-comp" class="form-label">Compensation</label>
-              <select id="filter-comp" class="form-select">
-                <option value="all">All Stipends</option>
-                <option value="paid">Paid Only</option>
-                <option value="unpaid">Unpaid</option>
-                <option value="unknown">Not specified</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label for="filter-stipend-range" class="form-label">Stipend range</label>
-              <select id="filter-stipend-range" class="form-select">
-                <option value="all">Any stipend</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label for="filter-duration" class="form-label">Duration</label>
-              <select id="filter-duration" class="form-select">
-                <option value="all">Any Duration</option>
-                <option value="short">Up to 3 months</option>
-                <option value="long">More than 3 months</option>
-              </select>
-            </div>
-
             <div class="form-group">
               <label for="filter-sort" class="form-label">Sort By</label>
               <select id="filter-sort" class="form-select">
@@ -311,32 +252,75 @@
                 <option value="stipend">Highest Stipend</option>
               </select>
             </div>
-            <div class="form-group">
-              <label for="filter-company-type" class="form-label">Company type</label>
-              <select id="filter-company-type" class="form-select">
-                <option value="all">All types</option>
-              </select>
+          </div>
+
+          <div class="filter-actions-row">
+            <button class="more-filters-toggle" id="btn-more-filters" type="button" aria-expanded="false" aria-controls="filter-more-content">
+              <span>More filters</span>
+              <span class="filter-count-badge" id="more-filters-count" hidden>0</span>
+              <span class="more-filters-chevron" aria-hidden="true">⌄</span>
+            </button>
+            <button class="btn btn-outline filter-reset-button" id="btn-clear-filters" type="button">Reset Filters</button>
+          </div>
+          <div class="filter-more-content" id="filter-more-content" hidden>
+            <div class="filter-more-grid">
+              <div class="form-group">
+                <label for="filter-field" class="form-label">Field</label>
+                <select id="filter-field" class="form-select"><!-- Dynamically populated --></select>
+              </div>
+              <div class="form-group">
+                <label for="filter-study-year" class="form-label">Year of study</label>
+                <select id="filter-study-year" class="form-select"><option value="all">All study years</option></select>
+              </div>
+              <div class="form-group">
+                <label for="filter-program-type" class="form-label">Program type</label>
+                <select id="filter-program-type" class="form-select"><option value="all">All program types</option></select>
+              </div>
+              <div class="form-group">
+                <label for="filter-comp" class="form-label">Compensation</label>
+                <select id="filter-comp" class="form-select">
+                  <option value="all">All Stipends</option>
+                  <option value="paid">Paid Only</option>
+                  <option value="unpaid">Unpaid</option>
+                  <option value="unknown">Not specified</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="filter-stipend-range" class="form-label">Stipend range</label>
+                <select id="filter-stipend-range" class="form-select"><option value="all">Any stipend</option></select>
+              </div>
+              <div class="form-group">
+                <label for="filter-duration" class="form-label">Duration</label>
+                <select id="filter-duration" class="form-select"><option value="all">Any Duration</option></select>
+              </div>
+              <div class="form-group">
+                <label for="filter-company-type" class="form-label">Company type</label>
+                <select id="filter-company-type" class="form-select"><option value="all">All types</option></select>
+              </div>
+              <div class="form-group">
+                <label for="filter-sector" class="form-label">Sector</label>
+                <select id="filter-sector" class="form-select"><option value="all">All sectors</option></select>
+              </div>
+              <div class="form-group">
+                <label for="filter-ownership" class="form-label">Ownership</label>
+                <select id="filter-ownership" class="form-select"><option value="all">All ownership types</option></select>
+              </div>
+              <div class="form-group">
+                <label for="filter-eligibility" class="form-label">Eligibility</label>
+                <select id="filter-eligibility" class="form-select"><option value="all">All eligibility</option></select>
+              </div>
+              <label class="form-group filter-check"><input id="filter-verified" type="checkbox"> Verified only</label>
+              <label class="form-group filter-check"><input id="filter-deadline-soon" type="checkbox"> Deadline in 7 days</label>
+              <div class="form-group demo-data-filter">
+                <label class="filter-check" for="filter-include-demo"><input id="filter-include-demo" type="checkbox"> Include demo data</label>
+                <small class="text-muted">Show sample records used for demonstration</small>
+              </div>
             </div>
-            <div class="form-group">
-              <label for="filter-sector" class="form-label">Sector</label>
-              <select id="filter-sector" class="form-select"><option value="all">All sectors</option></select>
-            </div>
-            <div class="form-group">
-              <label for="filter-ownership" class="form-label">Ownership</label>
-              <select id="filter-ownership" class="form-select"><option value="all">All ownership types</option></select>
-            </div>
-            <div class="form-group">
-              <label for="filter-eligibility" class="form-label">Eligibility</label>
-              <select id="filter-eligibility" class="form-select">
-                <option value="all">All eligibility</option>
-              </select>
-            </div>
-            <label class="form-group filter-check"><input id="filter-verified" type="checkbox"> Verified only</label>
-            <label class="form-group filter-check"><input id="filter-deadline-soon" type="checkbox"> Deadline in 7 days</label>
           </div>
 
           <div class="filter-bottom-status">
-            <span id="internships-result-count" class="font-semibold">Loading opportunities...</span>
+            <span id="internships-result-count" class="font-semibold" aria-live="polite">Loading opportunities...</span>
+            <button class="btn btn-ghost btn-sm" id="btn-clear-active-filters" type="button" hidden>Clear all</button>
           </div>
           <div id="active-filter-chips" class="active-filter-chips" aria-label="Active internship filters"></div>
         </div>

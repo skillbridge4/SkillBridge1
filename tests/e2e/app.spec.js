@@ -45,6 +45,7 @@ for (const width of [360, 768, 1280]) {
 test('filters sync to URL and remaining routes and guest login render', async ({ page }) => {
   await page.goto('/?q=ml#internships');
   await expect(page.locator('#internship-search-input')).toHaveValue('ml');
+  await page.locator('#btn-more-filters').click();
   await page.locator('#filter-field').selectOption('Software Engineering');
   await expect(page).toHaveURL(/field=Software\+Engineering/);
   await page.locator('#filter-state').selectOption('Maharashtra');
@@ -327,11 +328,13 @@ test('internship aliases and filters match the official catalog records', async 
   await expect(page.locator('.internship-card').filter({ hasText: 'Google Summer of Code' })).toHaveCount(1);
 
   await page.locator('#internship-search-input').fill('');
+  await page.locator('#btn-more-filters').click();
   await page.locator('#filter-field').selectOption('Software Engineering');
   await expect(page.locator('.internship-card')).toHaveCount(1);
   await page.locator('#filter-company-type').selectOption('Program');
   await expect(page.locator('.internship-card')).toContainText('Google Summer of Code');
   await page.locator('#btn-clear-filters').click();
+  await page.locator('#btn-more-filters').click();
   await page.locator('#filter-comp').selectOption('unknown');
   await expect(page.locator('.internship-card').filter({ hasText: 'PM Internship Scheme' })).toHaveCount(1);
 });

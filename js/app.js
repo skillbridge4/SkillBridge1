@@ -1071,6 +1071,7 @@ function showLoginModal({ initialError = '', triggerElement = null, passwordReco
    4. STATE MANAGEMENT
    ========================================================================== */
 const initialInternshipParams = new URLSearchParams(window.location.search);
+const internshipMultiSelects = {};
 const state = {
   currentRoute: 'home',
   user: null,
@@ -1834,6 +1835,7 @@ function renderInternships() {
   );
   syncInternshipFiltersToUrl(filters);
   renderActiveFilterChips(filters);
+  updateMoreFiltersCount(filters);
 
   if (countDisplay) {
     countDisplay.textContent = `Showing ${results.length} of ${rawInternships.length} internships`;
@@ -1859,6 +1861,235 @@ function renderInternships() {
 
   container.innerHTML = results.map(internship => createInternshipCardHtml(internship)).join('');
   attachInternshipCardEvents(container);
+}
+
+function createInternshipMultiSelect({
+  id,
+  containerId,
+  label,
+  allLabel,
+  searchPlaceholder,
+  options,
+  multiple = true,
+  value,
+  onChange
+}) {
+  const container = document.getElementById(containerId);
+  if (!container) return null;
+
+  const listboxId = `${id}-listbox`;
+  container.innerHTML = `
+    <button type="button" id="${id}" class="form-select multi-select-trigger" role="combobox"
+      aria-haspopup="listbox" aria-expanded="false" aria-controls="${listboxId}">
+      <span data-multi-select-label></span><span class="multi-select-chevron" aria-hidden="true">⌄</span>
+    </button>
+    <div class="multi-select-backdrop" data-multi-select-backdrop hidden></div>
+    <div class="multi-select-panel" data-multi-select-panel hidden>
+      <input class="form-input multi-select-search" type="search" placeholder="${escapeHtml(searchPlaceholder)}"
+        aria-label="${escapeHtml(searchPlaceholder)}" autocomplete="off">
+      <div class="multi-select-actions">
+        ${multiple ? '<button type="button" data-select-all>Select all</button>' : '<span></span>'}
+        <button type="button" data-clear-selection>Clear</button>
+      </div>
+      <div class="multi-select-options" id="${listboxId}" role="listbox"
+        aria-multiselectable="${String(multiple)}" aria-label="${escapeHtml(label)}"></div>
+      <span class="sr-only" data-selection-live aria-live="polite"></span>
+      <button type="button" class="btn btn-primary multi-select-done" data-done>Done</button>
+    </div>`;
+
+  const trigger = container.querySelector(`#${id}`);
+  const panel = container.querySelector('[data-multi-select-panel]');
+  const backdrop = container.querySelector('[data-multi-select-backdrop]');
+  const search = container.querySelector('.multi-select-search');
+  const listbox = container.querySelector(`#${listboxId}`);
+  const selectedLabel = container.querySelector('[data-multi-select-label]');
+  const live = container.querySelector('[data-selection-live]');
+  const allOptions = options.map(option => ({ id: option.id, label: option.label }));
+  let selected = multiple
+    ? new Set(normalizeBranchFilter(value))
+    : new Set(value && value !== 'all' ? [value] : []);
+
+  const getOrderedValues = () => allOptions
+    .filter(option => selected.has(option.id))
+    .map(option => option.id);
+
+  const updateSelection = nextValue => {
+    selected = multiple
+      ? new Set(normalizeBranchFilter(nextValue))
+      : new Set(nextValue && nextValue !== 'all' ? [nextValue] : []);
+    const chosen = allOptions.filter(option => selected.has(option.id));
+    selectedLabel.textContent = chosen.length === 0
+      ? allLabel
+      : multiple && chosen.length > 1
+        ? `${chosen.length} selected`
+        : chosen[0].label;
+    trigger.setAttribute('aria-label', `${label}: ${selectedLabel.textContent}`);
+    live.textContent = `${chosen.length} ${chosen.length === 1 ? 'option' : 'options'} selected`;
+    renderOptions();
+  };
+
+  const renderOptions = () => {
+    const query = search.value.trim().toLocaleLowerCase();
+    const visibleOptions = allOptions.filter(option => option.label.toLocaleLowerCase().includes(query));
+    listbox.innerHTML = visibleOptions.length
+      ? visibleOptions.map(option => `
+        <button type="button" class="multi-select-option" role="option"
+          aria-selected="${String(selected.has(option.id))}" tabindex="-1" data-option-id="${escapeHtml(option.id)}">
+          <span class="multi-select-check" aria-hidden="true">✓</span><span>${escapeHtml(option.label)}</span>
+        </button>`).join('')
+      : '<div class="multi-select-empty">No matching options</div>';
+  };
+
+  const close = (restoreFocus = false) => {
+    panel.hidden = true;
+    backdrop.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) trigger.focus();
+  };
+
+  const open = (focusSearch = true) => {
+    panel.hidden = false;
+    backdrop.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    search.value = '';
+    renderOptions();
+    if (focusSearch) search.focus();
+  };
+
+  const choose = nextValue => {
+    updateSelection(nextValue);
+    onChange(multiple ? getOrderedValues() : getOrderedValues()[0] || 'all');
+  };
+
+  const focusOption = index => {
+    const items = [...listbox.querySelectorAll('[role="option"]')];
+    if (!items.length) return;
+    items[Math.max(0, Math.min(index, items.length - 1))].focus();
+  };
+
+  trigger.setAttribute('aria-label', label);
+  trigger.addEventListener('click', () => {
+    if (panel.hidden) open(true);
+    else close();
+  });
+  trigger.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      open(false);
+      focusOption(event.key === 'ArrowDown' ? 0 : listbox.querySelectorAll('[role="option"]').length - 1);
+    }
+  });
+  search.addEventListener('input', renderOptions);
+  search.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      focusOption(0);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      close(true);
+    }
+  });
+  listbox.addEventListener('click', event => {
+    const option = event.target.closest('[data-option-id]');
+    if (!option) return;
+    const optionId = option.dataset.optionId;
+    if (multiple) {
+      const next = new Set(getOrderedValues());
+      if (next.has(optionId)) next.delete(optionId);
+      else next.add(optionId);
+      choose([...next]);
+      listbox.querySelector(`[data-option-id="${CSS.escape(optionId)}"]`)?.focus();
+    } else {
+      choose(optionId);
+      close(true);
+    }
+  });
+  listbox.addEventListener('keydown', event => {
+    const activeOption = event.target.closest('[data-option-id]');
+    if (!activeOption) return;
+    const items = [...listbox.querySelectorAll('[role="option"]')];
+    const index = items.indexOf(activeOption);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      focusOption(index + (event.key === 'ArrowDown' ? 1 : -1));
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      focusOption(event.key === 'Home' ? 0 : items.length - 1);
+    } else if (event.key === ' ') {
+      event.preventDefault();
+      activeOption.click();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      close(true);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      close(true);
+    }
+  });
+  container.querySelector('[data-select-all]')?.addEventListener('click', () => choose(allOptions.map(option => option.id)));
+  container.querySelector('[data-clear-selection]').addEventListener('click', () => choose(multiple ? [] : 'all'));
+  container.querySelector('[data-done]').addEventListener('click', () => close(true));
+  backdrop.addEventListener('click', () => close());
+  container.addEventListener('focusout', () => {
+    window.setTimeout(() => {
+      if (!container.contains(document.activeElement)) close();
+    }, 0);
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!container.contains(event.target)) close();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !panel.hidden) close(true);
+  });
+
+  updateSelection(value);
+  return {
+    setValue: updateSelection,
+    close,
+    trigger
+  };
+}
+
+function updateAcademicFilterVisibility(clearUnavailable = false) {
+  const degree = state.internshipFilters.degree;
+  const showBranches = degree === 'all' || degree === 'be-btech';
+  const showSpecializations = degree === 'all' || degree === 'mba-pgdm';
+  const branchGroup = document.getElementById('filter-branch-group');
+  const specializationGroup = document.getElementById('filter-specialization-group');
+  if (branchGroup) branchGroup.hidden = !showBranches;
+  if (specializationGroup) specializationGroup.hidden = !showSpecializations;
+
+  if (clearUnavailable && !showBranches) {
+    state.internshipFilters.branch = [];
+    internshipMultiSelects.branch?.setValue([]);
+  }
+  if (clearUnavailable && !showSpecializations) {
+    state.internshipFilters.specialization = 'all';
+    internshipMultiSelects.specialization?.setValue('all');
+  }
+}
+
+function updateMoreFiltersCount(filters = state.internshipFilters) {
+  const active = [
+    filters.field !== 'All Fields',
+    filters.studyYear !== 'all',
+    filters.programType !== 'all',
+    filters.compensation !== 'all',
+    filters.stipendRange !== 'all',
+    filters.duration !== 'all',
+    filters.companyType !== 'all',
+    filters.sector !== 'all',
+    filters.ownership !== 'all',
+    filters.eligibility !== 'all',
+    filters.verifiedOnly,
+    filters.deadlineSoon,
+    state.showDemoData
+  ].filter(Boolean).length;
+  const badge = document.getElementById('more-filters-count');
+  if (badge) {
+    badge.textContent = String(active);
+    badge.hidden = active === 0;
+  }
 }
 
 function syncInternshipFiltersToUrl(filters) {
@@ -1902,8 +2133,6 @@ function renderActiveFilterChips(filters) {
     ['search', 'Search', filters.search],
     ['field', 'Field', filters.field !== 'All Fields' ? filters.field : ''],
     ['degree', 'Degree', DEGREES.find(value => value.id === filters.degree)?.label || ''],
-    ['branch', 'Engineering branch', normalizeBranchFilter(filters.branch)
-      .map(id => ENGINEERING_BRANCHES.find(value => value.id === id)?.label || id).join(', ')],
     ['specialization', 'MBA specialization', MBA_SPECIALIZATIONS.find(value => value.id === filters.specialization)?.label || ''],
     ['studyYear', 'Year of study', STUDY_YEARS.find(value => value.id === filters.studyYear)?.label || ''],
     ['programType', 'Program type', filters.programType !== 'all' ? filters.programType : ''],
@@ -1919,18 +2148,26 @@ function renderActiveFilterChips(filters) {
     ['eligibility', 'Eligibility', filters.eligibility !== 'all' ? filters.eligibility : ''],
     ['verifiedOnly', 'Verified only', filters.verifiedOnly ? 'Yes' : ''],
     ['deadlineSoon', 'Deadline soon', filters.deadlineSoon ? 'Yes' : ''],
-    ['showDemoData', 'Demo data', state.showDemoData ? 'Included' : 'Hidden'],
+    ['showDemoData', 'Demo data', state.showDemoData ? 'Included' : ''],
     ['sort', 'Sort', filters.sort !== 'newest' ? filters.sort : '']
   ].filter(([, , value]) => value);
-  container.innerHTML = entries.map(([key, label, value]) =>
-    `<button type="button" class="chip active" data-clear-filter="${key}">${escapeHtml(label)}: ${escapeHtml(value)} \u00d7</button>`
+  const chips = entries.map(([key, label, value]) => [key, label, value, '']);
+  normalizeBranchFilter(filters.branch).forEach(id => {
+    const label = ENGINEERING_BRANCHES.find(value => value.id === id)?.label || id;
+    chips.push(['branch', 'Engineering branch', label, id]);
+  });
+  container.innerHTML = chips.map(([key, label, value, filterValue]) =>
+    `<span class="active-filter-chip"><span class="active-filter-chip-label">${escapeHtml(label)}: ${escapeHtml(value)}</span><button type="button" data-clear-filter="${escapeHtml(key)}" ${filterValue ? `data-filter-value="${escapeHtml(filterValue)}"` : ''} aria-label="Remove ${escapeHtml(label)} filter">\u00d7</button></span>`
   ).join('');
   container.querySelectorAll('[data-clear-filter]').forEach(button => {
-    button.addEventListener('click', () => clearInternshipFilter(button.dataset.clearFilter));
+    button.addEventListener('click', () =>
+      clearInternshipFilter(button.dataset.clearFilter, button.dataset.filterValue));
   });
+  const clearAll = document.getElementById('btn-clear-active-filters');
+  if (clearAll) clearAll.hidden = chips.length === 0;
 }
 
-function clearInternshipFilter(key) {
+function clearInternshipFilter(key, value = '') {
   const defaults = {
     search: '',
     field: 'All Fields',
@@ -1955,6 +2192,13 @@ function clearInternshipFilter(key) {
     sort: 'newest'
   };
   if (!(key in defaults)) return;
+  if (key === 'branch' && value) {
+    state.internshipFilters.branch = normalizeBranchFilter(state.internshipFilters.branch)
+      .filter(id => id !== value);
+    internshipMultiSelects.branch?.setValue(state.internshipFilters.branch);
+    renderInternships();
+    return;
+  }
   if (key === 'showDemoData') {
     setShowDemoData(false);
     return;
@@ -1987,9 +2231,11 @@ function clearInternshipFilter(key) {
   const control = document.getElementById(controls[key]);
   if (control) {
     if (key === 'verifiedOnly' || key === 'deadlineSoon' || key === 'showDemoData') control.checked = false;
-    else if (key === 'branch' && control.multiple) control.selectedIndex = -1;
+    else if (key === 'branch') internshipMultiSelects.branch?.setValue([]);
+    else if (key === 'specialization') internshipMultiSelects.specialization?.setValue('all');
     else control.value = defaults[key];
   }
+  if (key === 'degree') updateAcademicFilterVisibility();
   if (key === 'state') {
     document.getElementById('filter-location').innerHTML = [
       '<option value="all">All Cities</option>',
@@ -2349,6 +2595,13 @@ function resetInternshipFilters() {
 
   const fieldSelect = document.getElementById('filter-field');
   if (fieldSelect) fieldSelect.value = 'All Fields';
+  internshipMultiSelects.branch?.setValue([]);
+  internshipMultiSelects.specialization?.setValue('all');
+  updateAcademicFilterVisibility();
+  const moreFilters = document.getElementById('filter-more-content');
+  const moreFiltersToggle = document.getElementById('btn-more-filters');
+  if (moreFilters) moreFilters.hidden = true;
+  moreFiltersToggle?.setAttribute('aria-expanded', 'false');
 
   const locationSelect = document.getElementById('filter-location');
   if (locationSelect) {
@@ -2373,14 +2626,13 @@ function resetInternshipFilters() {
   if (compSelect) compSelect.value = 'all';
 
   [
-    'filter-degree', 'filter-branch', 'filter-specialization', 'filter-study-year',
+    'filter-degree', 'filter-study-year',
     'filter-program-type', 'filter-stipend-range', 'filter-company-type', 'filter-sector',
     'filter-ownership', 'filter-eligibility'
   ].forEach(id => {
     const select = document.getElementById(id);
     if (select) {
-      if (id === 'filter-branch' && select.multiple) select.selectedIndex = -1;
-      else select.value = 'all';
+      select.value = 'all';
     }
   });
   const verifiedSelect = document.getElementById('filter-verified');
@@ -4148,6 +4400,11 @@ function hydrateInternshipFiltersFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const filters = state.internshipFilters;
   const field = params.get('field');
+  const degree = params.get('degree');
+  const branch = params.get('branch');
+  const specialization = params.get('specialization');
+  const studyYear = params.get('year');
+  const programType = params.get('programType');
   const selectedState = params.get('state');
   const selectedCity = params.get('city');
   const mode = params.get('mode');
@@ -4157,25 +4414,74 @@ function hydrateInternshipFiltersFromUrl() {
   const companyType = params.get('type');
   const eligibility = params.get('eligibility');
   const sort = params.get('sort');
-  if (params.get('demo') === 'true') {
-    state.showDemoData = true;
-    safeStorageSet(STORAGE_KEYS.SHOW_DEMO_DATA, true);
-  }
-  if (FIELDS.includes(field)) filters.field = field;
-  if (INDIAN_STATES.includes(selectedState)) filters.state = selectedState;
-  if ((CITIES_BY_STATE[filters.state] || []).includes(selectedCity)
-    || (filters.state === 'all' && Object.values(CITIES_BY_STATE).flat().includes(selectedCity))) {
-    filters.location = selectedCity;
-  }
-  if (MODES.includes(mode)) filters.mode = mode;
-  if (DURATIONS.map(String).includes(duration)) filters.duration = duration;
-  if (['paid', 'unpaid', 'unknown'].includes(paid)) filters.compensation = paid;
-  if (STIPEND_RANGES.some(range => range.id === stipend)) filters.stipendRange = stipend;
-  if (COMPANY_TYPES.includes(companyType)) filters.companyType = companyType;
-  if (ELIGIBILITY.includes(eligibility)) filters.eligibility = eligibility;
+  filters.search = params.get('q') || '';
+  filters.field = FIELDS.includes(field) ? field : 'All Fields';
+  filters.degree = DEGREES.some(value => value.id === degree) ? degree : 'all';
+  filters.branch = normalizeBranchFilter(branch);
+  filters.specialization = MBA_SPECIALIZATIONS.some(value => value.id === specialization) ? specialization : 'all';
+  filters.studyYear = STUDY_YEARS.some(value => value.id === studyYear) ? studyYear : 'all';
+  filters.programType = PROGRAM_TYPES.includes(programType) ? programType : 'all';
+  filters.sector = params.get('sector') || 'all';
+  filters.ownership = COMPANY_OWNERSHIPS.includes(params.get('ownership')) ? params.get('ownership') : 'all';
+  filters.state = INDIAN_STATES.includes(selectedState) ? selectedState : 'all';
+  filters.location = ((CITIES_BY_STATE[filters.state] || []).includes(selectedCity)
+    || (filters.state === 'all' && Object.values(CITIES_BY_STATE).flat().includes(selectedCity)))
+    ? selectedCity
+    : 'all';
+  filters.mode = MODES.includes(mode) ? mode : 'all';
+  filters.duration = DURATIONS.map(String).includes(duration) ? duration : 'all';
+  filters.compensation = ['paid', 'unpaid', 'unknown'].includes(paid) ? paid : 'all';
+  filters.stipendRange = STIPEND_RANGES.some(range => range.id === stipend) ? stipend : 'all';
+  filters.companyType = COMPANY_TYPES.includes(companyType) ? companyType : 'all';
+  filters.eligibility = ELIGIBILITY.includes(eligibility) ? eligibility : 'all';
   filters.verifiedOnly = params.get('verified') === 'true';
   filters.deadlineSoon = params.get('deadlineSoon') === 'true';
-  if (['relevance', 'newest', 'deadline', 'stipend'].includes(sort)) filters.sort = sort;
+  filters.sort = ['relevance', 'newest', 'deadline', 'stipend'].includes(sort) ? sort : 'newest';
+  state.showDemoData = params.get('demo') === 'true';
+  safeStorageSet(STORAGE_KEYS.SHOW_DEMO_DATA, state.showDemoData);
+}
+
+function syncInternshipControlsFromState() {
+  const filters = state.internshipFilters;
+  const setValue = (id, value) => {
+    const control = document.getElementById(id);
+    if (control) control.value = value;
+  };
+  setValue('internship-search-input', filters.search);
+  setValue('filter-field', filters.field);
+  setValue('filter-degree', filters.degree);
+  setValue('filter-study-year', filters.studyYear);
+  setValue('filter-program-type', filters.programType);
+  setValue('filter-sector', filters.sector);
+  setValue('filter-ownership', filters.ownership);
+  setValue('filter-state', filters.state);
+  setValue('filter-mode', filters.mode);
+  setValue('filter-duration', filters.duration);
+  setValue('filter-comp', filters.compensation);
+  setValue('filter-stipend-range', filters.stipendRange);
+  setValue('filter-company-type', filters.companyType);
+  setValue('filter-eligibility', filters.eligibility);
+  setValue('filter-sort', filters.sort);
+
+  const cities = filters.state === 'all'
+    ? [...new Set(Object.values(CITIES_BY_STATE).flat())].sort()
+    : CITIES_BY_STATE[filters.state] || [];
+  const location = document.getElementById('filter-location');
+  if (location) {
+    location.innerHTML = [
+      '<option value="all">All Cities</option>',
+      ...cities.map(city => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`)
+    ].join('');
+    location.value = filters.location;
+  }
+  const verified = document.getElementById('filter-verified');
+  if (verified) verified.checked = filters.verifiedOnly;
+  const deadlineSoon = document.getElementById('filter-deadline-soon');
+  if (deadlineSoon) deadlineSoon.checked = filters.deadlineSoon;
+  internshipMultiSelects.branch?.setValue(filters.branch);
+  internshipMultiSelects.specialization?.setValue(filters.specialization);
+  updateAcademicFilterVisibility(true);
+  syncDemoDataControls();
 }
 
 function initRouter() {
@@ -4198,6 +4504,11 @@ function initRouter() {
     if (validRoutes.includes(newHash) && newHash !== state.currentRoute) {
       navigateTo(newHash);
     }
+  });
+  window.addEventListener('popstate', () => {
+    hydrateInternshipFiltersFromUrl();
+    syncInternshipControlsFromState();
+    renderInternships();
   });
 
   // Navigation clicks
@@ -4454,8 +4765,6 @@ function initEventHandlers() {
 
   const academicFilters = [
     { id: 'filter-degree', key: 'degree', label: 'All degrees', options: DEGREES },
-    { id: 'filter-branch', key: 'branch', label: 'All engineering branches', options: ENGINEERING_BRANCHES },
-    { id: 'filter-specialization', key: 'specialization', label: 'All MBA specializations', options: MBA_SPECIALIZATIONS },
     { id: 'filter-study-year', key: 'studyYear', label: 'All study years', options: STUDY_YEARS },
     { id: 'filter-program-type', key: 'programType', label: 'All program types', options: PROGRAM_TYPES.map(label => ({ id: label, label })) }
   ];
@@ -4463,26 +4772,45 @@ function initEventHandlers() {
     const select = document.getElementById(id);
     if (!select) return;
     select.innerHTML = [
-      ...(key === 'branch' && select.multiple
-        ? []
-        : [`<option value="all">${escapeHtml(label)}</option>`]),
+      `<option value="all">${escapeHtml(label)}</option>`,
       ...options.map(option => `<option value="${escapeHtml(option.id)}">${escapeHtml(option.label)}</option>`)
     ].join('');
-    if (key === 'branch' && select.multiple) {
-      const selectedBranches = normalizeBranchFilter(state.internshipFilters.branch);
-      Array.from(select.options).forEach(option => {
-        option.selected = selectedBranches.includes(option.value);
-      });
-    } else {
-      select.value = state.internshipFilters[key];
-    }
+    select.value = state.internshipFilters[key];
     select.addEventListener('change', event => {
-      state.internshipFilters[key] = key === 'branch' && event.target.multiple
-        ? normalizeBranchFilter(Array.from(event.target.selectedOptions, option => option.value))
-        : event.target.value;
+      state.internshipFilters[key] = event.target.value;
+      if (key === 'degree') updateAcademicFilterVisibility(true);
       renderInternships();
     });
   });
+
+  internshipMultiSelects.branch = createInternshipMultiSelect({
+    id: 'filter-branch',
+    containerId: 'filter-branch-control',
+    label: 'Engineering branches',
+    allLabel: 'All branches',
+    searchPlaceholder: 'Search branches',
+    options: ENGINEERING_BRANCHES,
+    value: state.internshipFilters.branch,
+    onChange: value => {
+      state.internshipFilters.branch = value;
+      renderInternships();
+    }
+  });
+  internshipMultiSelects.specialization = createInternshipMultiSelect({
+    id: 'filter-specialization',
+    containerId: 'filter-specialization-control',
+    label: 'MBA specializations',
+    allLabel: 'All MBA specializations',
+    searchPlaceholder: 'Search specializations',
+    options: MBA_SPECIALIZATIONS,
+    multiple: false,
+    value: state.internshipFilters.specialization,
+    onChange: value => {
+      state.internshipFilters.specialization = value;
+      renderInternships();
+    }
+  });
+  updateAcademicFilterVisibility(true);
 
   const filterState = document.getElementById('filter-state');
   const filterLocation = document.getElementById('filter-location');
@@ -4668,6 +4996,15 @@ function initEventHandlers() {
   if (clearFiltersBtn) {
     clearFiltersBtn.addEventListener('click', resetInternshipFilters);
   }
+  document.getElementById('btn-clear-active-filters')
+    ?.addEventListener('click', resetInternshipFilters);
+  const moreFiltersToggle = document.getElementById('btn-more-filters');
+  const moreFiltersContent = document.getElementById('filter-more-content');
+  moreFiltersToggle?.addEventListener('click', () => {
+    const expanded = moreFiltersToggle.getAttribute('aria-expanded') === 'true';
+    moreFiltersToggle.setAttribute('aria-expanded', String(!expanded));
+    if (moreFiltersContent) moreFiltersContent.hidden = expanded;
+  });
 
   // Courses filter inputs
   const courseSearchInput = document.getElementById('course-search-input');
