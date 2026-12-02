@@ -3,8 +3,55 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT_CHARS = 20_000;
-const { PDFParse } = require('pdf-parse');
-const mammoth = require('mammoth');
+let cachedPdfParse = null;
+let cachedMammoth = null;
+
+function ensurePdfGlobals() {
+  if (typeof globalThis.DOMMatrix === 'undefined') {
+    globalThis.DOMMatrix = class DOMMatrix {
+      constructor(init) {
+        const values = Array.isArray(init) && init.length >= 6 ? init : [1, 0, 0, 1, 0, 0];
+        this.a = values[0];
+        this.b = values[1];
+        this.c = values[2];
+        this.d = values[3];
+        this.e = values[4];
+        this.f = values[5];
+      }
+      multiply() { return new globalThis.DOMMatrix(); }
+      translate() { return new globalThis.DOMMatrix(); }
+      scale() { return new globalThis.DOMMatrix(); }
+      inverse() { return new globalThis.DOMMatrix(); }
+    };
+  }
+  if (typeof globalThis.ImageData === 'undefined') {
+    globalThis.ImageData = class ImageData {
+      constructor(width = 0, height = 0) {
+        this.width = width;
+        this.height = height;
+        this.data = new Uint8ClampedArray(width * height * 4);
+      }
+    };
+  }
+  if (typeof globalThis.Path2D === 'undefined') {
+    globalThis.Path2D = class Path2D {};
+  }
+}
+
+function getPdfParse() {
+  if (!cachedPdfParse) {
+    ensurePdfGlobals();
+    ({ PDFParse: cachedPdfParse } = require('pdf-parse'));
+  }
+  return cachedPdfParse;
+}
+
+function getMammoth() {
+  if (!cachedMammoth) {
+    cachedMammoth = require('mammoth');
+  }
+  return cachedMammoth;
+}
 
 export function validateResumeFile(file) {
   if (!file || !Buffer.isBuffer(file.buffer)) {
@@ -31,10 +78,12 @@ export async function extractResumeText(file) {
   let parseFailed = false;
   try {
     if (type === 'pdf') {
+      const PDFParse = getPdfParse();
       parser = new PDFParse({ data: file.buffer });
       const parsed = await parser.getText();
       text = parsed.text;
     } else {
+      const mammoth = getMammoth();
       const parsed = await mammoth.extractRawText({ buffer: file.buffer });
       text = parsed.value;
     }
