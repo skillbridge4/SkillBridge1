@@ -1,0 +1,11 @@
+{
+  "name": "skillbridge-firebase-auth-claims",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "firebase-functions": "^6.0.0"
+  }
+}

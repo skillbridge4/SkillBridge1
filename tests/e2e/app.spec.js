@@ -63,9 +63,15 @@ test('filters sync to URL and remaining routes and guest login render', async ({
   await page.locator('#btn-clear-filters').click();
   await expect(page).not.toHaveURL(/(?:q|field|state|city|mode|duration|paid|stipend|type|eligibility|verified|deadlineSoon)=/);
   await page.locator('#auth-action-btn').click();
-  if (!process.env.VITE_SUPABASE_URL || !(
-    process.env.VITE_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY
-  )) {
+  const firebaseConfigured = process.env.VITE_USE_AUTH_EMULATOR === 'true' || [
+    'VITE_FIREBASE_API_KEY',
+    'VITE_FIREBASE_AUTH_DOMAIN',
+    'VITE_FIREBASE_PROJECT_ID',
+    'VITE_FIREBASE_STORAGE_BUCKET',
+    'VITE_FIREBASE_MESSAGING_SENDER_ID',
+    'VITE_FIREBASE_APP_ID'
+  ].every(name => Boolean(process.env[name]));
+  if (!firebaseConfigured) {
     await expect(page.locator('.auth-config-note')).toContainText('unavailable right now');
     await expect(page.locator('#auth-google')).toBeDisabled();
     await expect(page.locator('#auth-submit')).toBeDisabled();

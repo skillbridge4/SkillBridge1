@@ -42,3 +42,7 @@ enable_confirmations = false
 enabled = false
 client_id = ""
 secret = ""
+
+[auth.third_party.firebase]
+enabled = true
+project_id = "env(FIREBASE_PROJECT_ID)"

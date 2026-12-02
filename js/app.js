@@ -50,7 +50,8 @@ import {
   LEARNING_PATH_IDS,
   DEFAULT_PATH_PASS_MARK
 } from '../client/src/constants.js';
-import { getSupabaseAvailability, isSupabaseConfigured } from '../client/src/lib/supabase.js';
+import { getFirebaseAvailability, isFirebaseConfigured } from '../client/src/lib/firebase.js';
+import { isSupabaseConfigured } from '../client/src/lib/supabase.js';
 import {
   companiesService,
   coursesService,
@@ -86,6 +87,7 @@ import {
   consumeAuthRedirectError,
   getAuthErrorMessage,
   getGoogleRedirectResult,
+  getPasswordResetCode,
   logAuthError,
   registerWithEmail,
   sendPasswordReset,
@@ -450,6 +452,14 @@ function updateAuthPresentation() {
 }
 
 async function syncAuthenticatedUser(user) {
+  if (!isSupabaseConfigured()) {
+    state.isAdmin = false;
+    if (user.displayName && !state.profile.name) state.profile.name = user.displayName;
+    if (user.email && !state.profile.email) state.profile.email = user.email;
+    safeStorageSet(STORAGE_KEYS.PROFILE, state.profile);
+    renderProfile();
+    return;
+  }
   try {
     await ensureUserProfile(user.uid, {
       name: user.displayName || state.profile.name || 'SkillBridge student',
@@ -523,7 +533,7 @@ async function syncAuthenticatedUser(user) {
 async function initializeAuth() {
   state.authStatus = 'loading';
   updateAuthPresentation();
-  if (!isSupabaseConfigured()) {
+  if (!isFirebaseConfigured()) {
     state.authStatus = 'guest';
     state.guestMode = Boolean(safeStorageGet(STORAGE_KEYS.GUEST_MODE, false));
     updateAuthPresentation();
@@ -532,7 +542,9 @@ async function initializeAuth() {
   }
 
   let redirectError = null;
-  let passwordRecovery = window.location.pathname.endsWith('/reset-password')
+  const passwordResetCode = getPasswordResetCode();
+  let passwordRecovery = Boolean(passwordResetCode)
+    || window.location.pathname.endsWith('/reset-password')
     || window.location.hash.includes('reset-password');
   try {
     const redirectResult = await getGoogleRedirectResult();
@@ -610,7 +622,7 @@ async function initializeAuth() {
       }
     });
     await initialState;
-    if (passwordRecovery) showLoginModal({ passwordRecovery: true });
+    if (passwordRecovery) showLoginModal({ passwordRecovery: true, passwordResetCode });
     else if (redirectError) showLoginModal({ initialError: getAuthErrorMessage(redirectError) });
   } catch (error) {
     state.authStatus = 'error';
@@ -630,9 +642,9 @@ function setAuthFeedback(message, kind = 'error') {
 }
 
 function getAuthAvailabilityState() {
-  const availability = typeof getSupabaseAvailability === 'function'
-    ? getSupabaseAvailability()
-    : { configured: isSupabaseConfigured(), missing: [] };
+  const availability = typeof getFirebaseAvailability === 'function'
+    ? getFirebaseAvailability()
+    : { configured: isFirebaseConfigured(), missing: [] };
   const configured = Boolean(availability.configured);
   const message = configured
     ? 'Sign in to sync your profile and saved activity.'
@@ -804,7 +816,7 @@ function validateAuthForm(form) {
   return errors.length === 0;
 }
 
-function showLoginModal({ initialError = '', triggerElement = null, passwordRecovery = false } = {}) {
+function showLoginModal({ initialError = '', triggerElement = null, passwordRecovery = false, passwordResetCode = null } = {}) {
   const availability = getAuthAvailabilityState();
   const configured = availability.configured;
   const authControlsDisabled = !configured
@@ -1052,7 +1064,7 @@ function showLoginModal({ initialError = '', triggerElement = null, passwordReco
     const confirmation = document.getElementById('auth-new-password-confirm').value;
     setAuthRequestInProgress(true, 'auth-update-password-submit');
     try {
-      await updatePassword(password, confirmation);
+      await updatePassword(password, confirmation, passwordResetCode);
       closeModal();
       showToast('Your password has been updated.', 'success');
     } catch (error) {
@@ -3932,7 +3944,7 @@ function saveProfileFromForm() {
 
   safeStorageSet(STORAGE_KEYS.PROFILE, state.profile);
   renderProfile();
-  if (state.user) {
+  if (state.user && isSupabaseConfigured()) {
     saveUserProfile(state.user.uid, state.profile).then(() => {
       showToast('Profile updated successfully!', 'success');
     }).catch(error => {

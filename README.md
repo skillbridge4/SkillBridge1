@@ -1,9 +1,10 @@
 ﻿# SkillBridge
 
 SkillBridge is a youth skill-development and internship-finder application. The
-frontend is a Vite-served HTML/CSS/JavaScript app with an Express API and
-Supabase Auth/Postgres for accounts and persistence. Bundled JSON under
-`data/seed/` remains the canonical catalog and local fallback.
+frontend is a Vite-served HTML/CSS/JavaScript app with an Express API, Firebase
+Authentication for user sign-in, and Supabase Postgres (via Supabase Third-Party
+Auth) for catalog and user persistence. Bundled JSON under `data/seed/` remains
+the canonical catalog and local fallback.
 
 ## Run on Windows
 
@@ -37,7 +38,10 @@ secrets in a `VITE_*` variable or browser code.
 
 | Variable | Location | Public/secret | Purpose |
 | --- | --- | --- | --- |
-| `VITE_SUPABASE_URL` | root `.env` / Vercel | Public | Supabase project URL. Supabase Dashboard -> Project Settings -> API. Required for account sync/sign-in. |
+| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` | root `.env` / Vercel | Public | Firebase web app configuration. Firebase Console -> Project settings -> Your apps. Required for Email/Password and Google sign-in. |
+| `VITE_USE_AUTH_EMULATOR` | root `.env` | Public | Set to `true` only when using the local Firebase Auth emulator. |
+| `FIREBASE_PROJECT_ID` | `server/.env` | Server config | Firebase project ID used by the Express API (`firebase-admin`) to verify Firebase ID tokens. |
+| `VITE_SUPABASE_URL` | root `.env` / Vercel | Public | Supabase project URL. Supabase Dashboard -> Project Settings -> API. Required for catalog/user sync. |
 | `VITE_SUPABASE_ANON_KEY` | root `.env` / Vercel | Public (browser-safe) | Supabase publishable/anon key. Supabase Dashboard -> Project Settings -> API. Required for account sync/sign-in. |
 | `VITE_API_BASE_URL` | root `.env` / Vercel | Public | Optional API origin for the Express server. Leave empty for the Vite `/api` proxy locally. Do **not** set this to a database connection string. Set only if the Express API is deployed separately. |
 | `VITE_USE_SUPABASE_LOCAL` | root `.env` | Public | Set to `true` only for the local Supabase stack over HTTP (`http://localhost`/`127.0.0.1`). |
@@ -72,6 +76,12 @@ and `VITE_API_BASE_URL` set to that API origin.
 - **Install Command:** `npm install` (default)
 - **Node.js version:** use the project-supported Node LTS version
 - **Environment variables (Production and Preview as needed):**
+  - `VITE_FIREBASE_API_KEY` (public)
+  - `VITE_FIREBASE_AUTH_DOMAIN` (public)
+  - `VITE_FIREBASE_PROJECT_ID` (public)
+  - `VITE_FIREBASE_STORAGE_BUCKET` (public)
+  - `VITE_FIREBASE_MESSAGING_SENDER_ID` (public)
+  - `VITE_FIREBASE_APP_ID` (public)
   - `VITE_SUPABASE_URL` (public)
   - `VITE_SUPABASE_ANON_KEY` (public)
   - `VITE_API_BASE_URL` (public, optional; only for a separately deployed API)
@@ -81,35 +91,32 @@ and `VITE_API_BASE_URL` set to that API origin.
 environment variables, trigger a **Redeploy** so the client bundle is rebuilt
 with the new values.
 
-## Supabase auth and Google sign-in setup
+## Firebase auth and Supabase Third-Party Auth setup
 
-Account sync uses Supabase Auth (email/password and Google OAuth redirect with
-PKCE). In Supabase Dashboard:
+User sign-in uses **Firebase Authentication** (Email/Password and Google Sign-In)
+paired with **Supabase Third-Party Auth** (passing the Firebase ID token via
+Supabase's `accessToken` callback) and server-side ID token verification via
+`firebase-admin`:
 
-1. **Authentication -> Providers -> Google:** enable Google and add the Google
-   OAuth Client ID and Client Secret from Google Cloud Console.
-2. **Google Cloud Console:** add the Supabase callback URL shown on the Google
-   provider settings page as an authorized redirect URI (typically
-   `https://<project-ref>.supabase.co/auth/v1/callback`).
-3. **Authentication -> URL Configuration:**
-   - Set **Site URL** to the deployed app origin, e.g.
-     `https://skill-bridge1-tau.vercel.app`
-   - Add allowed **Redirect URLs** for every origin used for sign-in/password
-     recovery, including:
-     - `http://localhost:3000`
-     - `http://127.0.0.1:3000`
-     - `https://skill-bridge1-tau.vercel.app`
-     - preview URLs if you use Vercel Preview sign-in
-4. **Authentication -> Providers -> Email:** ensure email sign-in is enabled if
-   you want email/password and password reset emails. Configure SMTP/email
-   delivery as required by your Supabase project.
-
-The client uses `signInWithOAuth({ provider: 'google', options: { redirectTo:
-window.location.origin } })`, detects sessions in the URL, handles
-`PASSWORD_RECOVERY`/reset flow, and maps provider errors to friendly messages in
-the UI while logging technical details to the console. Hosted Google sign-in and
-email delivery cannot be fully confirmed without valid Supabase/Google dashboard
-configuration and deployed environment variables.
+1. **Firebase Console -> Authentication -> Sign-in method:** enable **Email/Password**
+   and **Google** providers.
+2. **Firebase Console -> Authentication -> Settings -> Authorized domains:** add
+   every origin used for sign-in (such as `localhost`, `127.0.0.1`, and
+   `skill-bridge1-tau.vercel.app` — domain names only, without protocol or port).
+3. **Supabase Dashboard -> Authentication -> Third-Party Auth:** add a
+   **Firebase Auth** integration using your Firebase Project ID (for local CLI
+   stacks, `supabase/config.toml` sets `[auth.third_party.firebase]` with
+   `FIREBASE_PROJECT_ID`).
+4. **Assign `role: 'authenticated'` claim to Firebase users:** Supabase RLS
+   policies require the `role: 'authenticated'` claim on Firebase JWTs:
+   - Deploy the blocking functions in `firebase/functions/index.js` (requires
+     Firebase Auth with Identity Platform), **or**
+   - Run `node scripts/set-firebase-supabase-role.mjs` with `FIREBASE_PROJECT_ID`
+     and Google Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS`)
+     for existing users.
+5. **Apply migration `20261202000100_firebase_third_party_auth.sql`:** converts
+   user ID columns from `uuid references auth.users(id)` to `text` and updates
+   RLS policies from `auth.uid()` to `(select auth.jwt()->>'sub')`.
 
 ## Database setup
 

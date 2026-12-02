@@ -1,3 +1,5 @@
+import { getFirebaseIdToken, isFirebaseConfigured } from './firebase.js';
+
 const env = import.meta.env || {};
 const localSupabaseEnabled = env.VITE_USE_SUPABASE_LOCAL === 'true';
 const configNames = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY or VITE_SUPABASE_PUBLISHABLE_KEY'];
@@ -35,7 +37,7 @@ export function getSupabaseAvailability() {
   const missing = getMissingSupabaseConfig();
   const configured = missing.length === 0;
   if (!configured && !missingConfigLogged) {
-    console.info(`[Auth] Supabase account sync is unavailable. Missing environment variables: ${missing.join(', ')}.`);
+    console.info(`[Supabase] Database sync is unavailable. Missing environment variables: ${missing.join(', ')}.`);
     missingConfigLogged = true;
   }
   return { configured, missing };
@@ -49,12 +51,7 @@ const supabaseSdk = isSupabaseConfigured() ? await import('@supabase/supabase-js
 
 export const supabase = supabaseSdk
   ? supabaseSdk.createClient(env.VITE_SUPABASE_URL.trim(), anonKey.trim(), {
-      auth: {
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-        persistSession: true,
-        flowType: 'pkce'
-      }
+      accessToken: async () => (isFirebaseConfigured() ? getFirebaseIdToken() : null)
     })
   : null;
 
@@ -67,8 +64,6 @@ export function requireSupabase() {
 }
 
 export async function getSupabaseAccessToken() {
-  const client = requireSupabase();
-  const { data, error } = await client.auth.getSession();
-  if (error) throw error;
-  return data.session?.access_token || null;
+  if (!isFirebaseConfigured()) return null;
+  return getFirebaseIdToken();
 }

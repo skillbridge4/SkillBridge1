@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import { getDevConfig, loadDevEnvironment, parsePort } from '../scripts/dev-config.mjs';
 import { createSupabaseApiRouter } from './supabase-api.js';
 import { createAiRouter } from './ai/routes.js';
+import { firebaseAuthConfigured, verifyFirebaseIdToken } from './firebase-auth.js';
 import { getSupabaseServerClient, supabaseServerConfigured } from './supabase.js';
 
 const serverDirectory = dirname(fileURLToPath(import.meta.url));
@@ -32,9 +33,15 @@ app.use((request, response, next) => {
     `http://localhost:${devConfig.testWebPort}`,
     `http://127.0.0.1:${devConfig.testWebPort}`
   ];
+  const vercelOrigins = [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ].filter(Boolean).map(host => (host.startsWith('http') ? host : `https://${host}`));
   const configuredOrigins = [...new Set([
     ...defaultOrigins,
     ...(isProduction ? ['https://skill-bridge1-tau.vercel.app'] : []),
+    ...vercelOrigins,
     ...(process.env.CLIENT_ORIGIN || '').split(',').map(value => value.trim()).filter(Boolean)
   ])];
   const origin = request.get('origin');
@@ -60,6 +67,7 @@ const apiDependencies = {
   rateLimit,
   requireSupabase,
   supabaseConfigured: supabaseServerConfigured,
+  firebaseAuthConfigured,
   paths,
   videos,
   courses,
@@ -109,24 +117,16 @@ function authenticate(request, _response, next) {
     return;
   }
 
-  let client;
-  try {
-    client = requireSupabase();
-  } catch (error) {
-    next(error);
-    return;
-  }
-  client.auth.getUser(token).then(({ data, error }) => {
-    if (error || !data.user) {
-      next(httpError(401, 'The sign-in token is invalid or expired.'));
+  verifyFirebaseIdToken(token).then(user => {
+    request.user = user;
+    next();
+  }).catch(error => {
+    if (error?.status === 503) {
+      next(error);
       return;
     }
-    request.user = {
-      ...data.user,
-      uid: data.user.id
-    };
-    next();
-  }).catch(() => next(httpError(401, 'The sign-in token is invalid or expired.')));
+    next(httpError(401, 'The sign-in token is invalid or expired.'));
+  });
 }
 
 function requireSupabase() {

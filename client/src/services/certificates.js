@@ -1,4 +1,4 @@
-import { getSupabaseAccessToken, isSupabaseConfigured } from '../lib/supabase.js';
+import { getFirebaseIdToken, isFirebaseConfigured } from '../lib/firebase.js';
 
 const API_BASE = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const DISCLAIMER = 'This certificate shows completion of a SkillBridge learning path. It is not an accredited qualification.';
@@ -6,8 +6,8 @@ const GUEST_SESSION_KEY = 'skillbridge_guest_learning_session';
 
 export async function certificateRequest(path, { method = 'GET', body } = {}) {
   const headers = { 'Content-Type': 'application/json' };
-  if (isSupabaseConfigured()) {
-    const token = await getSupabaseAccessToken();
+  if (isFirebaseConfigured()) {
+    const token = await getFirebaseIdToken();
     if (token) headers.Authorization = `Bearer ${token}`;
   }
   const response = await fetch(`${API_BASE}/api${path}`, {

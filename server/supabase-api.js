@@ -27,7 +27,11 @@ export function createSupabaseApiRouter(express, dependencies) {
   });
 
   router.get('/health', (_request, response) => {
-    response.json({ status: 'ok', supabaseConfigured: dependencies.supabaseConfigured });
+    response.json({
+      status: 'ok',
+      supabaseConfigured: dependencies.supabaseConfigured,
+      firebaseAuthConfigured: dependencies.firebaseAuthConfigured
+    });
   });
 
   router.get('/paths/progress', authenticate, async (request, response) => {

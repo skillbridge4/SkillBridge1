@@ -1,4 +1,5 @@
-import { getSupabaseAccessToken, isSupabaseConfigured, requireSupabase } from '../lib/supabase.js';
+import { getFirebaseIdToken, isFirebaseConfigured } from '../lib/firebase.js';
+import { isSupabaseConfigured, requireSupabase } from '../lib/supabase.js';
 
 const API_BASE = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const LOCAL_KEYS = {
@@ -19,8 +20,8 @@ export async function getAiStatus() {
 
 export async function requestAi(path, { body, file, signal } = {}) {
   const headers = {};
-  if (isSupabaseConfigured()) {
-    const token = await getSupabaseAccessToken();
+  if (isFirebaseConfigured()) {
+    const token = await getFirebaseIdToken();
     if (token) headers.Authorization = `Bearer ${token}`;
   }
   let payload;

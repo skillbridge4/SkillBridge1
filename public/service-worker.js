@@ -1,4 +1,4 @@
-const CACHE_NAME = 'skillbridge-vite-v1.7.2';
+const CACHE_NAME = 'skillbridge-vite-v1.7.3';
 const APP_SHELL = ['./', './manifest.json'];
 
 self.addEventListener('install', event => {
@@ -24,7 +24,10 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   const requestUrl = new URL(request.url);
-  if (request.method !== 'GET' || requestUrl.origin !== self.location.origin) return;
+  if (request.method !== 'GET'
+    || requestUrl.origin !== self.location.origin
+    || requestUrl.pathname.startsWith('/api/')
+    || requestUrl.pathname.startsWith('/__/auth/')) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
